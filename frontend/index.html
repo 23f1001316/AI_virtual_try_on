@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Virtual Try-On Assistant</title>
+    <!-- Premium Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for beautiful icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="background-decor-1"></div>
+    <div class="background-decor-2"></div>
+
+    <div class="container">
+        <header>
+            <div class="logo">
+                <i class="fa-solid fa-wand-magic-sparkles brand-icon"></i>
+                <h1>AI VIRTUAL TRY-ON</h1>
+            </div>
+            <p class="subtitle">Experience the future of fashion. Preview any apparel instantly.</p>
+        </header>
+
+        <main class="tryon-card">
+            <form id="tryon-form" novalidate>
+                <!-- Product URL Section with Extract Button -->
+                <div class="form-group">
+                    <label for="product-url">
+                        <i class="fa-solid fa-link"></i> Paste product URL
+                    </label>
+                    <div class="url-input-container">
+                        <input 
+                            type="url" 
+                            id="product-url" 
+                            placeholder="https://example.com/store/products/blue-jacket"
+                            required
+                        >
+                        <button type="button" class="extract-button" id="extract-btn">
+                            <span class="extract-btn-text">Extract</span>
+                            <div class="spinner spinner-sm" id="extract-spinner" style="display: none;"></div>
+                        </button>
+                    </div>
+                    <span class="error-text" id="url-error">Please enter a valid product URL</span>
+                </div>
+
+                <!-- Image Upload Section -->
+                <div class="form-group">
+                    <label>
+                        <i class="fa-solid fa-image"></i> Upload your photo
+                    </label>
+                    <div class="upload-zone" id="upload-zone">
+                        <input 
+                            type="file" 
+                            id="image-upload" 
+                            accept=".jpg,.jpeg,.png,.webp" 
+                            hidden
+                        >
+                        <div class="upload-placeholder" id="upload-placeholder">
+                            <i class="fa-solid fa-cloud-arrow-up upload-icon"></i>
+                            <p class="upload-text-main">Click or drag & drop to upload</p>
+                            <p class="upload-text-sub">Supports JPG, JPEG, PNG, WEBP</p>
+                        </div>
+                    </div>
+                    <span class="error-text" id="image-error">Please select an image file</span>
+                </div>
+
+                <!-- 3-Column Previews Container -->
+                <div class="previews-section" id="previews-section" style="display: none;">
+                    <!-- Column 1: YOUR PHOTO -->
+                    <div class="preview-column">
+                        <h4>YOUR PHOTO</h4>
+                        <div class="preview-box" id="user-preview-box">
+                            <div class="no-preview-placeholder">
+                                <i class="fa-solid fa-user-astronaut"></i>
+                                <p>No photo uploaded</p>
+                            </div>
+                            <img id="user-image-preview" src="" alt="Uploaded user photo" style="display: none;">
+                            <button type="button" class="remove-btn" id="remove-user-img" title="Remove image" style="display: none;">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Column 2: ORIGINAL PRODUCT -->
+                    <div class="preview-column">
+                        <h4>ORIGINAL PRODUCT</h4>
+                        <div class="preview-box" id="product-preview-box">
+                            <div class="no-preview-placeholder" id="product-placeholder">
+                                <i class="fa-solid fa-shirt"></i>
+                                <p>No product extracted</p>
+                            </div>
+                            <img id="product-image-preview" src="" alt="Original product image" style="display: none;">
+                            <div class="product-info-overlay" id="product-info-overlay" style="display: none;">
+                                <span class="product-tag" id="product-source-tag">source.com</span>
+                                <h5 class="product-title-text" id="product-title-text">Product Title</h5>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Column 3: PROCESSED GARMENT -->
+                    <div class="preview-column">
+                        <h4>PROCESSED GARMENT</h4>
+                        <div class="preview-box" id="processed-preview-box">
+                            <div class="no-preview-placeholder" id="processed-placeholder">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                <p id="processed-placeholder-text">Awaiting processing</p>
+                            </div>
+                            <div class="spinner" id="processed-spinner" style="display: none;"></div>
+                            <img id="processed-image-preview" src="" alt="Processed garment image" style="display: none;">
+                            <div class="product-info-overlay" id="processed-info-overlay" style="display: none;">
+                                <span class="product-tag" id="processed-category-tag">Garment: T-Shirt</span>
+                                <span class="product-tag" id="processed-method-tag">Processing Method: Grounded SAM 2</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Known Limitation Note -->
+                <div class="limitation-note">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <p><strong>Known Limitation:</strong> If the product image contains a model wearing the clothing, background removal (rembg) isolates the visible subject rather than performing full garment segmentation.</p>
+                </div>
+
+                <!-- Try It On CTA Button -->
+                <button type="submit" class="cta-button" id="submit-btn">
+                    <span class="btn-text">TRY IT ON</span>
+                    <div class="spinner" id="btn-spinner" style="display: none;"></div>
+                </button>
+            </form>
+
+            <!-- Status & Feedback Area -->
+            <div class="status-card" id="status-card" style="display: none;">
+                <div class="status-icon-wrapper" id="status-icon-wrapper">
+                    <!-- Icon injected dynamically -->
+                </div>
+                <div class="status-message-wrapper">
+                    <h3 id="status-title">Success</h3>
+                    <p id="status-message"></p>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>&copy; 2026 AI Virtual Try-On Assistant. Phase 2 Verification.</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+.env
+venv/
+.venv/
+env/
+ENV/
+
+# Large generated files & cache
+backend/processed_garments/*.png
+backend/static/*.png
