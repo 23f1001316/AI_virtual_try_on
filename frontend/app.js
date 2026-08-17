@@ -441,10 +441,27 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Resolve person photo & garment image inputs
-        const personPathOrUrl = (processedPerson && (processedPerson.processed_image_url || processedPerson.processed_image_path))
-            ? (processedPerson.processed_image_url || processedPerson.processed_image_path)
-            : null;
+        // Auto trigger Phase 4 person photo preprocessing if missing but file is uploaded
+        if (!processedPerson && selectedFile) {
+            showStatus('info', 'Preprocessing Person Photo...', 'Preprocessing your photo for AI Virtual Try-On...');
+            await processPersonPhoto(selectedFile);
+        }
+
+        if (!processedPerson) {
+            showError(imageUploadInput, imageError, "Please upload your photo to proceed.");
+            showStatus('error', 'Missing Person Photo', 'A preprocessed person photo is required for Virtual Try-On.');
+            return;
+        }
+
+        // Resolve valid backend-accessible person photo reference (path or URL)
+        const personPathOrUrl = processedPerson.processed_image_path 
+            || processedPerson.processed_image_url 
+            || processedPerson.processed_image;
+
+        if (!personPathOrUrl || personPathOrUrl.startsWith('blob:') || personPathOrUrl.startsWith('data:')) {
+            showStatus('error', 'Invalid Person Photo', 'Person photo path is invalid. Please re-upload your photo.');
+            return;
+        }
 
         const garmentPathOrUrl = (extractedProduct && extractedProduct.image) 
             ? extractedProduct.image 
@@ -468,7 +485,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    person_image_path: processedPerson.processed_image_path || personPathOrUrl,
                     person_image_url: personPathOrUrl,
+                    person_image: personPathOrUrl,
                     garment_image_url: garmentPathOrUrl,
                     garment_category: categoryPrompt
                 })

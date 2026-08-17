@@ -340,9 +340,17 @@ async def api_process_person_endpoint(req: Request, image: UploadFile = File(...
 
 class VirtualTryOnRequest(BaseModel):
     person_image_path: Optional[str] = None
-    garment_image_path: Optional[str] = None
     person_image_url: Optional[str] = None
+    person_image: Optional[str] = None
+    person_path: Optional[str] = None
+    person_url: Optional[str] = None
+
+    garment_image_path: Optional[str] = None
     garment_image_url: Optional[str] = None
+    garment_image: Optional[str] = None
+    garment_path: Optional[str] = None
+    garment_url: Optional[str] = None
+
     garment_category: Optional[str] = "upper_body"
     garment_description: Optional[str] = None
 
@@ -363,16 +371,18 @@ def resolve_local_image_path(path_or_url: Optional[str]) -> Optional[str]:
     if os.path.exists(rel_p):
         return rel_p
 
-    # 3. Check local server routes (/processed_persons, /processed_garments, etc.)
-    for folder in ["processed_persons", "processed_garments", "temp_uploads", "static"]:
-        if f"/{folder}/" in p or p.startswith(f"{folder}/"):
-            parts = p.split(f"/{folder}/") if f"/{folder}/" in p else p.split(f"{folder}/")
-            if len(parts) > 1:
-                filename = parts[-1]
-                folder_path = os.path.join(BASE_DIR, folder) if folder != "static" else FRONTEND_DIR
-                candidate = os.path.join(folder_path, filename)
-                if os.path.exists(candidate):
-                    return candidate
+    # 3. Check filename directly in processed_persons, processed_garments, temp_uploads
+    filename = os.path.basename(p.split("?")[0])
+    if filename:
+        for folder in ["processed_persons", "processed_garments", "temp_uploads"]:
+            candidate = os.path.join(BASE_DIR, folder, filename)
+            if os.path.exists(candidate):
+                return candidate
+
+        # Check static folder
+        static_candidate = os.path.join(FRONTEND_DIR, filename)
+        if os.path.exists(static_candidate):
+            return static_candidate
 
     # 4. Handle remote HTTP/HTTPS image URLs by downloading to temp_uploads
     if p.startswith("http://") or p.startswith("https://"):
@@ -402,19 +412,40 @@ def resolve_local_image_path(path_or_url: Optional[str]) -> Optional[str]:
 # 6. Phase 5 Virtual Try-On Generation Endpoint
 def handle_virtual_tryon(data: VirtualTryOnRequest, req: Request):
     try:
-        person_path = resolve_local_image_path(data.person_image_path or data.person_image_url)
-        garment_path = resolve_local_image_path(data.garment_image_path or data.garment_image_url)
+        person_raw = (
+            data.person_image_path or 
+            data.person_image_url or 
+            data.person_image or 
+            data.person_path or 
+            data.person_url
+        )
+        garment_raw = (
+            data.garment_image_path or 
+            data.garment_image_url or 
+            data.garment_image or 
+            data.garment_path or 
+            data.garment_url
+        )
+
+        person_path = resolve_local_image_path(person_raw)
+        garment_path = resolve_local_image_path(garment_raw)
 
         if not person_path:
             return JSONResponse(
                 status_code=400,
-                content={"success": False, "error": "Valid person image path or URL is required."}
+                content={
+                    "success": False, 
+                    "error": f"Valid person image path or URL is required. Received input: '{person_raw}'"
+                }
             )
 
         if not garment_path:
             return JSONResponse(
                 status_code=400,
-                content={"success": False, "error": "Valid garment image path or URL is required."}
+                content={
+                    "success": False, 
+                    "error": f"Valid garment image path or URL is required. Received input: '{garment_raw}'"
+                }
             )
 
         result = virtual_tryon.generate_tryon(
