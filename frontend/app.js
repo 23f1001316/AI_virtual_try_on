@@ -15,8 +15,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // 1. User Photo Column
     const userPreviewBox = document.getElementById('user-preview-box');
     const userImagePreview = document.getElementById('user-image-preview');
+    const processedPersonPreview = document.getElementById('processed-person-preview');
+    const personInfoOverlay = document.getElementById('person-info-overlay');
+    const personTag = document.getElementById('person-tag');
+    const personSpinner = document.getElementById('person-spinner');
     const removeUserImgBtn = document.getElementById('remove-user-img');
     const userPlaceholder = userPreviewBox.querySelector('.no-preview-placeholder');
+    const photoToggleBar = document.getElementById('photo-toggle-bar');
+    const btnShowOriginal = document.getElementById('btn-show-original');
+    const btnShowProcessed = document.getElementById('btn-show-processed');
     
     // 2. Original Product Column
     const productPreviewBox = document.getElementById('product-preview-box');
@@ -258,7 +265,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    function handleFileSelection(file) {
+    // Toggle photo view between Original and Processed Person
+    if (btnShowOriginal && btnShowProcessed) {
+        btnShowOriginal.addEventListener('click', () => {
+            btnShowOriginal.classList.add('active');
+            btnShowProcessed.classList.remove('active');
+            userImagePreview.style.display = 'block';
+            processedPersonPreview.style.display = 'none';
+            personInfoOverlay.style.display = 'none';
+        });
+
+        btnShowProcessed.addEventListener('click', () => {
+            btnShowProcessed.classList.add('active');
+            btnShowOriginal.classList.remove('active');
+            userImagePreview.style.display = 'none';
+            processedPersonPreview.style.display = 'block';
+            personInfoOverlay.style.display = 'flex';
+        });
+    }
+
+    async function handleFileSelection(file) {
         clearError(imageUploadInput, imageError);
         const allowedExtensions = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
         
@@ -275,10 +301,64 @@ document.addEventListener('DOMContentLoaded', () => {
             userPlaceholder.style.display = 'none';
             userImagePreview.src = event.target.result;
             userImagePreview.style.display = 'block';
+            processedPersonPreview.style.display = 'none';
+            personInfoOverlay.style.display = 'none';
+            photoToggleBar.style.display = 'none';
             removeUserImgBtn.style.display = 'flex';
             updatePreviewsContainer();
         };
         reader.readAsDataURL(file);
+
+        // Trigger Phase 4 Person Preprocessing automatically
+        await processPersonPhoto(file);
+    }
+
+    async function processPersonPhoto(file) {
+        if (!file) return;
+        personSpinner.style.display = 'block';
+        try {
+            const formData = new FormData();
+            formData.append('image', file);
+
+            const response = await fetch(`${BASE_API_URL}/api/process-person`, {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (response.ok && result.success) {
+                processedPerson = result;
+                processedPersonPreview.src = result.processed_image_url || result.processed_image;
+                
+                // Default to showing Processed Person
+                btnShowProcessed.classList.add('active');
+                btnShowOriginal.classList.remove('active');
+                userImagePreview.style.display = 'none';
+                processedPersonPreview.style.display = 'block';
+                personTag.textContent = `AI-Ready Person (${result.width || 768} × ${result.height || 1024})`;
+                personInfoOverlay.style.display = 'flex';
+                photoToggleBar.style.display = 'flex';
+
+                showStatus('info', 'Person Photo Preprocessed', 'Person detected, cropped with safe margin, and normalized to 768x1024 canvas.');
+            } else {
+                processedPerson = null;
+                photoToggleBar.style.display = 'none';
+                btnShowOriginal.classList.add('active');
+                btnShowProcessed.classList.remove('active');
+                userImagePreview.style.display = 'block';
+                processedPersonPreview.style.display = 'none';
+                personInfoOverlay.style.display = 'none';
+
+                const errorMsg = result.error || 'Person photo preprocessing failed.';
+                showStatus('error', 'Person Preprocessing Failed', errorMsg);
+            }
+        } catch (error) {
+            console.error('Person preprocessing error:', error);
+            showStatus('error', 'Connection Error', 'Could not reach person preprocessing endpoint.');
+        } finally {
+            personSpinner.style.display = 'none';
+        }
     }
 
     removeUserImgBtn.addEventListener('click', (e) => {
@@ -288,9 +368,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function removeFile() {
         selectedFile = null;
+        processedPerson = null;
         imageUploadInput.value = '';
         userImagePreview.style.display = 'none';
         userImagePreview.src = '';
+        processedPersonPreview.style.display = 'none';
+        processedPersonPreview.src = '';
+        personInfoOverlay.style.display = 'none';
+        photoToggleBar.style.display = 'none';
         removeUserImgBtn.style.display = 'none';
         userPlaceholder.style.display = 'flex';
         updatePreviewsContainer();
@@ -314,7 +399,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // 7. Try It On Form Submission (Phase 1 & End-to-End Submit)
+    // DOM Elements for VTON Result
+    const vtonResultContainer = document.getElementById('vton-result-container');
+    const vtonResultBox = document.getElementById('vton-result-box');
+    const vtonPlaceholder = document.getElementById('vton-placeholder');
+    const vtonPlaceholderText = document.getElementById('vton-placeholder-text');
+    const vtonSpinner = document.getElementById('vton-spinner');
+    const vtonResultImage = document.getElementById('vton-result-image');
+    const vtonInfoOverlay = document.getElementById('vton-info-overlay');
+    const vtonModelTag = document.getElementById('vton-model-tag');
+    const vtonCategoryTag = document.getElementById('vton-category-tag');
+
+    // 7. Try It On Form Submission (Phase 5 Virtual Try-On Generation)
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         
@@ -340,35 +436,86 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Auto trigger extraction/processing if not extracted yet
         if (!extractedProduct || !processedGarment) {
+            showStatus('info', 'Preparing Garment...', 'Extracting and processing garment before Virtual Try-On...');
             extractBtn.click();
             return;
         }
 
-        // Start Loading State
-        setLoading(true);
+        // Resolve person photo & garment image inputs
+        const personPathOrUrl = (processedPerson && (processedPerson.processed_image_url || processedPerson.processed_image_path))
+            ? (processedPerson.processed_image_url || processedPerson.processed_image_path)
+            : null;
 
-        const formData = new FormData();
-        formData.append('product_url', urlValue);
-        formData.append('image', selectedFile);
+        const garmentPathOrUrl = (extractedProduct && extractedProduct.image) 
+            ? extractedProduct.image 
+            : processedGarment.processed_image_url;
+
+        const categoryPrompt = processedGarment.garment_category || 'upper clothing';
+
+        // Show VTON Result Container & Loading State
+        if (vtonResultContainer) vtonResultContainer.style.display = 'block';
+        if (vtonPlaceholder) vtonPlaceholder.style.display = 'flex';
+        if (vtonPlaceholderText) vtonPlaceholderText.textContent = 'Generating your virtual try-on...';
+        if (vtonSpinner) vtonSpinner.style.display = 'block';
+        if (vtonResultImage) vtonResultImage.style.display = 'none';
+        if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';
+
+        setLoading(true);
+        showStatus('info', 'Generating Virtual Try-On...', 'Generating your virtual try-on...');
 
         try {
-            const response = await fetch(`${BASE_API_URL}/api/tryon`, {
+            const response = await fetch(`${BASE_API_URL}/api/virtual-tryon`, {
                 method: 'POST',
-                body: formData
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    person_image_url: personPathOrUrl,
+                    garment_image_url: garmentPathOrUrl,
+                    garment_category: categoryPrompt
+                })
             });
 
             const result = await response.json();
 
-            if (response.ok) {
-                showStatus('success', 'Inputs Ready for Virtual Try-On', `User photo "${selectedFile.name}" and processed garment "${processedGarment.filename}" are ready for AI Virtual Try-On.`);
+            if (response.ok && result.success) {
+                const generatedUrl = result.generated_image || result.generated_image_url;
+                
+                if (vtonPlaceholder) vtonPlaceholder.style.display = 'none';
+                if (vtonSpinner) vtonSpinner.style.display = 'none';
+                if (vtonResultImage) {
+                    vtonResultImage.src = generatedUrl;
+                    vtonResultImage.style.display = 'block';
+                }
+                
+                if (vtonModelTag) vtonModelTag.textContent = `Model: ${result.model || 'IDM-VTON'}`;
+                if (vtonCategoryTag) vtonCategoryTag.textContent = `Category: ${result.garment_category || 'Upper Body'}`;
+                if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'flex';
+
+                showStatus('success', 'Virtual Try-On Complete', `Successfully generated virtual try-on result using ${result.model || 'IDM-VTON'}.`);
             } else {
-                showStatus('error', 'Request Failed', result.detail || 'The server rejected the inputs.');
+                if (vtonSpinner) vtonSpinner.style.display = 'none';
+                if (vtonPlaceholder) vtonPlaceholder.style.display = 'flex';
+                
+                const errorMsg = result.error || result.detail || result.message || 'Virtual Try-On generation failed.';
+                if (vtonPlaceholderText) vtonPlaceholderText.textContent = errorMsg;
+                if (vtonResultImage) vtonResultImage.style.display = 'none';
+                if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';
+
+                showStatus('error', 'Virtual Try-On Failed', errorMsg);
             }
         } catch (error) {
-            console.error('Tryon error:', error);
-            showStatus('error', 'Connection Error', 'Could not connect to backend server.');
+            console.error('Virtual try-on error:', error);
+            if (vtonSpinner) vtonSpinner.style.display = 'none';
+            if (vtonPlaceholder) vtonPlaceholder.style.display = 'flex';
+            
+            const connErrorMsg = `Connection Error: ${error.message || error}`;
+            if (vtonPlaceholderText) vtonPlaceholderText.textContent = connErrorMsg;
+            if (vtonResultImage) vtonResultImage.style.display = 'none';
+            if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';
+
+            showStatus('error', 'Connection Error', connErrorMsg);
         } finally {
             setLoading(false);
+            if (vtonResultContainer) vtonResultContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
     });
 

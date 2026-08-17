@@ -13,5 +13,9 @@ env/
 ENV/
 
 # Large generated files & cache
-backend/processed_garments/*.png
-backend/static/*.png
+backend/processed_garments/*
+backend/processed_persons/*
+backend/generated_tryons/*
+backend/temp_uploads/*
+scratch/*
+!.gitignore

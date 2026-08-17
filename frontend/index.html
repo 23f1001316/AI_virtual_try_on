@@ -52,6 +52,7 @@
                     <label>
                         <i class="fa-solid fa-image"></i> Upload your photo
                     </label>
+                    <p class="upload-guidance-text"><i class="fa-solid fa-circle-info"></i> For best results: upload a clear, front-facing photo with your upper body and arms visible. Only one person should be in the image.</p>
                     <div class="upload-zone" id="upload-zone">
                         <input 
                             type="file" 
@@ -70,18 +71,27 @@
 
                 <!-- 3-Column Previews Container -->
                 <div class="previews-section" id="previews-section" style="display: none;">
-                    <!-- Column 1: YOUR PHOTO -->
+                    <!-- Column 1: YOUR PHOTO / PROCESSED PERSON -->
                     <div class="preview-column">
-                        <h4>YOUR PHOTO</h4>
+                        <h4 id="user-photo-heading">YOUR PHOTO</h4>
                         <div class="preview-box" id="user-preview-box">
                             <div class="no-preview-placeholder">
                                 <i class="fa-solid fa-user-astronaut"></i>
                                 <p>No photo uploaded</p>
                             </div>
+                            <div class="spinner" id="person-spinner" style="display: none;"></div>
                             <img id="user-image-preview" src="" alt="Uploaded user photo" style="display: none;">
+                            <img id="processed-person-preview" src="" alt="AI-ready processed person" style="display: none;">
+                            <div class="product-info-overlay" id="person-info-overlay" style="display: none;">
+                                <span class="product-tag" id="person-tag">AI-Ready Person (768 × 1024)</span>
+                            </div>
                             <button type="button" class="remove-btn" id="remove-user-img" title="Remove image" style="display: none;">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
+                        </div>
+                        <div class="photo-toggle-bar" id="photo-toggle-bar" style="display: none;">
+                            <button type="button" class="toggle-sub-btn active" id="btn-show-original">Original</button>
+                            <button type="button" class="toggle-sub-btn" id="btn-show-processed">Processed Person</button>
                         </div>
                     </div>
 
@@ -130,6 +140,23 @@
                     <span class="btn-text">TRY IT ON</span>
                     <div class="spinner" id="btn-spinner" style="display: none;"></div>
                 </button>
+
+                <!-- Virtual Try-On Result Section -->
+                <div class="vton-result-container" id="vton-result-container" style="display: none;">
+                    <h3>VIRTUAL TRY-ON RESULT</h3>
+                    <div class="vton-result-box" id="vton-result-box">
+                        <div class="no-preview-placeholder" id="vton-placeholder">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <p id="vton-placeholder-text">Generating your virtual try-on...</p>
+                        </div>
+                        <div class="spinner" id="vton-spinner" style="display: none;"></div>
+                        <img id="vton-result-image" src="" alt="Generated Virtual Try-On Result" style="display: none;">
+                        <div class="product-info-overlay" id="vton-info-overlay" style="display: none;">
+                            <span class="product-tag" id="vton-model-tag">Model: IDM-VTON</span>
+                            <span class="product-tag" id="vton-category-tag">Category: Upper Body</span>
+                        </div>
+                    </div>
+                </div>
             </form>
 
             <!-- Status & Feedback Area -->

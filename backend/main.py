@@ -1,5 +1,6 @@
 import os
 import shutil
+import hashlib
 from typing import Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from services.product_extractor import p_extractor
 from services.garment_processor import garment_processor
+from services.person_processor import person_processor
+from services.virtual_tryon import virtual_tryon
 
 app = FastAPI(title="AI Virtual Try-On Assistant Backend")
 
@@ -20,19 +23,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Directory to save temporary uploads and processed garments
+# Directory to save temporary uploads, processed garments, processed persons, and generated tryons
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "temp_uploads")
 PROCESSED_DIR = os.path.join(BASE_DIR, "processed_garments")
+PERSONS_DIR = os.path.join(BASE_DIR, "processed_persons")
+GENERATED_DIR = os.path.join(BASE_DIR, "generated_tryons")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(PROCESSED_DIR, exist_ok=True)
+os.makedirs(PERSONS_DIR, exist_ok=True)
+os.makedirs(GENERATED_DIR, exist_ok=True)
 
-# Mount static directories for frontend resources and processed garments
+# Mount static directories for frontend resources, processed garments, persons, and generated tryons
 FRONTEND_DIR = os.path.join(os.path.dirname(BASE_DIR), "frontend")
 if os.path.exists(FRONTEND_DIR):
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 app.mount("/processed_garments", StaticFiles(directory=PROCESSED_DIR), name="processed_garments")
+app.mount("/processed_persons", StaticFiles(directory=PERSONS_DIR), name="processed_persons")
+app.mount("/generated_tryons", StaticFiles(directory=GENERATED_DIR), name="generated_tryons")
 
 class ExtractProductRequest(BaseModel):
     url: str
@@ -267,6 +276,197 @@ def extract_and_process_endpoint(request_data: ExtractAndProcessRequest, req: Re
 @app.post("/extract-and-process")
 def extract_and_process_endpoint_alt(request_data: ExtractAndProcessRequest, req: Request):
     return handle_extract_and_process(request_data, req)
+
+# 5. Phase 4 Person Preprocessing Endpoint
+async def handle_process_person(image: UploadFile, req: Request):
+    if not image or not image.filename:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "Image file is missing."}
+        )
+
+    allowed_extensions = {".jpg", ".jpeg", ".png", ".webp"}
+    file_ext = os.path.splitext(image.filename.lower())[1]
+    if file_ext not in allowed_extensions:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": f"Unsupported file format '{file_ext}'. Allowed formats: JPG, JPEG, PNG, WEBP."}
+        )
+
+    try:
+        content = await image.read()
+        result = person_processor.process_person(content)
+
+        if not result.get("success"):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": result.get("error") or "Person preprocessing failed.",
+                    "persons_detected": result.get("persons_detected", 0)
+                }
+            )
+
+        filename = result.get("filename")
+        base_url = str(req.base_url).rstrip("/")
+        processed_image_url = f"{base_url}/processed_persons/{filename}"
+
+        return JSONResponse(
+            status_code=200,
+            content={
+                "success": True,
+                "processed_image": processed_image_url,
+                "processed_image_url": processed_image_url,
+                "processed_image_path": result.get("processed_image_path"),
+                "width": result.get("width", 768),
+                "height": result.get("height", 1024),
+                "persons_detected": result.get("persons_detected", 1),
+                "filename": filename
+            }
+        )
+    except Exception as e:
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": f"Server error during person preprocessing: {str(e)}"}
+        )
+
+@app.post("/process-person")
+async def process_person_endpoint(req: Request, image: UploadFile = File(...)):
+    return await handle_process_person(image, req)
+
+@app.post("/api/process-person")
+async def api_process_person_endpoint(req: Request, image: UploadFile = File(...)):
+    return await handle_process_person(image, req)
+
+class VirtualTryOnRequest(BaseModel):
+    person_image_path: Optional[str] = None
+    garment_image_path: Optional[str] = None
+    person_image_url: Optional[str] = None
+    garment_image_url: Optional[str] = None
+    garment_category: Optional[str] = "upper_body"
+    garment_description: Optional[str] = None
+
+import urllib.request
+
+# Helper to resolve image path from URL or relative path, downloading remote URLs if needed
+def resolve_local_image_path(path_or_url: Optional[str]) -> Optional[str]:
+    if not path_or_url:
+        return None
+    p = path_or_url.strip()
+    
+    # 1. Direct absolute path
+    if os.path.isabs(p) and os.path.exists(p):
+        return p
+    
+    # 2. Check relative to BASE_DIR
+    rel_p = os.path.join(BASE_DIR, p.lstrip("/").replace("/", os.sep))
+    if os.path.exists(rel_p):
+        return rel_p
+
+    # 3. Check local server routes (/processed_persons, /processed_garments, etc.)
+    for folder in ["processed_persons", "processed_garments", "temp_uploads", "static"]:
+        if f"/{folder}/" in p or p.startswith(f"{folder}/"):
+            parts = p.split(f"/{folder}/") if f"/{folder}/" in p else p.split(f"{folder}/")
+            if len(parts) > 1:
+                filename = parts[-1]
+                folder_path = os.path.join(BASE_DIR, folder) if folder != "static" else FRONTEND_DIR
+                candidate = os.path.join(folder_path, filename)
+                if os.path.exists(candidate):
+                    return candidate
+
+    # 4. Handle remote HTTP/HTTPS image URLs by downloading to temp_uploads
+    if p.startswith("http://") or p.startswith("https://"):
+        try:
+            url_hash = hashlib.md5(p.encode()).hexdigest()[:10]
+            ext = os.path.splitext(p.split("?")[0])[1].lower()
+            if ext not in [".jpg", ".jpeg", ".png", ".webp"]:
+                ext = ".png"
+            downloaded_filename = f"download_{url_hash}{ext}"
+            downloaded_path = os.path.join(UPLOAD_DIR, downloaded_filename)
+
+            if not os.path.exists(downloaded_path):
+                req = urllib.request.Request(
+                    p, 
+                    headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+                )
+                with urllib.request.urlopen(req, timeout=15) as response, open(downloaded_path, 'wb') as out_file:
+                    shutil.copyfileobj(response, out_file)
+            
+            if os.path.exists(downloaded_path) and os.path.getsize(downloaded_path) > 0:
+                return downloaded_path
+        except Exception as e:
+            print(f"[URL Download Error]: {e} for URL '{p}'")
+
+    return None
+
+# 6. Phase 5 Virtual Try-On Generation Endpoint
+def handle_virtual_tryon(data: VirtualTryOnRequest, req: Request):
+    try:
+        person_path = resolve_local_image_path(data.person_image_path or data.person_image_url)
+        garment_path = resolve_local_image_path(data.garment_image_path or data.garment_image_url)
+
+        if not person_path:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "error": "Valid person image path or URL is required."}
+            )
+
+        if not garment_path:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "error": "Valid garment image path or URL is required."}
+            )
+
+        result = virtual_tryon.generate_tryon(
+            person_image_path=person_path,
+            garment_image_path=garment_path,
+            garment_category=data.garment_category or "upper_body",
+            garment_description=data.garment_description
+        )
+
+        if not result.get("success"):
+            err_detail = result.get("error") or "Virtual Try-On generation failed."
+            print(f"[Virtual Try-On Endpoint Error]: {err_detail}")
+            return JSONResponse(
+                status_code=500,
+                content={
+                    "success": False,
+                    "error": err_detail
+                }
+            )
+
+        filename = result.get("filename")
+        base_url = str(req.base_url).rstrip("/")
+        generated_image_url = f"{base_url}/generated_tryons/{filename}"
+
+        return JSONResponse(
+            status_code=200,
+            content={
+                "success": True,
+                "generated_image": generated_image_url,
+                "generated_image_url": generated_image_url,
+                "processed_image_path": result.get("processed_image_path"),
+                "model": result.get("model", "IDM-VTON"),
+                "garment_category": result.get("garment_category", "upper_body"),
+                "filename": filename
+            }
+        )
+    except Exception as e:
+        import traceback
+        tb = traceback.format_exc()
+        print(f"[Virtual Try-On Route Exception]: {e}\n{tb}")
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": f"Server exception during Virtual Try-On: {str(e)}"}
+        )
+
+@app.post("/virtual-tryon")
+def virtual_tryon_endpoint(data: VirtualTryOnRequest, req: Request):
+    return handle_virtual_tryon(data, req)
+
+@app.post("/api/virtual-tryon")
+def api_virtual_tryon_endpoint(data: VirtualTryOnRequest, req: Request):
+    return handle_virtual_tryon(data, req)
 
 # 4. Local Mock Store Pages for Automated/Manual Testing
 @app.get("/mock-store/product-og", response_class=HTMLResponse)
