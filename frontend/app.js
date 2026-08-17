@@ -434,66 +434,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!isValid) return;
 
-        // Auto trigger extraction/processing if not extracted yet
-        if (!extractedProduct || !processedGarment) {
-            showStatus('info', 'Preparing Garment...', 'Extracting and processing garment before Virtual Try-On...');
-            extractBtn.click();
-            return;
-        }
-
-        // Auto trigger Phase 4 person photo preprocessing if missing but file is uploaded
-        if (!processedPerson && selectedFile) {
-            showStatus('info', 'Preprocessing Person Photo...', 'Preprocessing your photo for AI Virtual Try-On...');
-            await processPersonPhoto(selectedFile);
-        }
-
-        if (!processedPerson) {
-            showError(imageUploadInput, imageError, "Please upload your photo to proceed.");
-            showStatus('error', 'Missing Person Photo', 'A preprocessed person photo is required for Virtual Try-On.');
-            return;
-        }
-
-        // Resolve valid backend-accessible person photo reference (path or URL)
-        const personPathOrUrl = processedPerson.processed_image_path 
-            || processedPerson.processed_image_url 
-            || processedPerson.processed_image;
-
-        if (!personPathOrUrl || personPathOrUrl.startsWith('blob:') || personPathOrUrl.startsWith('data:')) {
-            showStatus('error', 'Invalid Person Photo', 'Person photo path is invalid. Please re-upload your photo.');
-            return;
-        }
-
-        const garmentPathOrUrl = (extractedProduct && extractedProduct.image) 
-            ? extractedProduct.image 
-            : processedGarment.processed_image_url;
-
-        const categoryPrompt = processedGarment.garment_category || 'upper clothing';
+        // DOM Elements for BEFORE / AFTER Result Display
+        const vtonBeforePlaceholder = document.getElementById('vton-before-placeholder');
+        const vtonBeforeImage = document.getElementById('vton-before-image');
 
         // Show VTON Result Container & Loading State
         if (vtonResultContainer) vtonResultContainer.style.display = 'block';
         if (vtonPlaceholder) vtonPlaceholder.style.display = 'flex';
-        if (vtonPlaceholderText) vtonPlaceholderText.textContent = 'Generating your virtual try-on...';
+        if (vtonPlaceholderText) vtonPlaceholderText.textContent = 'Creating your virtual try-on...';
         if (vtonSpinner) vtonSpinner.style.display = 'block';
         if (vtonResultImage) vtonResultImage.style.display = 'none';
         if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';
 
+        // Set BEFORE preview image (Original uploaded photo)
+        if (vtonBeforePlaceholder) vtonBeforePlaceholder.style.display = 'none';
+        if (vtonBeforeImage) {
+            vtonBeforeImage.src = URL.createObjectURL(selectedFile);
+            vtonBeforeImage.style.display = 'block';
+        }
+
         setLoading(true);
-        showStatus('info', 'Generating Virtual Try-On...', 'Generating your virtual try-on...');
+        showStatus('info', 'Creating Virtual Try-On...', 'Creating your virtual try-on...');
 
         try {
-            const response = await fetch(`${BASE_API_URL}/api/virtual-tryon`, {
+            const formData = new FormData();
+            formData.append('product_url', urlValue);
+            formData.append('user_photo', selectedFile);
+
+            const response = await fetch(`${BASE_API_URL}/try-on`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    person_image_path: processedPerson.processed_image_path || personPathOrUrl,
-                    person_image_url: personPathOrUrl,
-                    person_image: personPathOrUrl,
-                    garment_image_url: garmentPathOrUrl,
-                    garment_category: categoryPrompt
-                })
+                body: formData
             });
 
-            const result = await response.json();
+            let result;
+            const responseText = await response.text();
+            try {
+                result = JSON.parse(responseText);
+            } catch (e) {
+                console.error('Non-JSON server response:', responseText);
+                result = {
+                    success: false,
+                    error: responseText || `HTTP ${response.status} ${response.statusText}`
+                };
+            }
 
             if (response.ok && result.success) {
                 const generatedUrl = result.generated_image || result.generated_image_url;
@@ -504,17 +487,44 @@ document.addEventListener('DOMContentLoaded', () => {
                     vtonResultImage.src = generatedUrl;
                     vtonResultImage.style.display = 'block';
                 }
+
+                if (result.original_image && vtonBeforeImage) {
+                    vtonBeforeImage.src = result.original_image;
+                }
+
+                // Update intermediate previews if returned
+                if (result.product_name && productTitleText) {
+                    productTitleText.textContent = result.product_name;
+                }
+                if (result.product_image && productImagePreview) {
+                    productImagePreview.src = result.product_image;
+                    productImagePreview.style.display = 'block';
+                    if (productPlaceholder) productPlaceholder.style.display = 'none';
+                    if (productInfoOverlay) productInfoOverlay.style.display = 'flex';
+                }
+                if (result.processed_garment_image && processedImagePreview) {
+                    processedImagePreview.src = result.processed_garment_image;
+                    processedImagePreview.style.display = 'block';
+                    if (processedPlaceholder) processedPlaceholder.style.display = 'none';
+                    if (processedInfoOverlay) processedInfoOverlay.style.display = 'flex';
+                }
+                if (result.processed_person_image && processedPersonPreview) {
+                    processedPersonPreview.src = result.processed_person_image;
+                }
                 
                 if (vtonModelTag) vtonModelTag.textContent = `Model: ${result.model || 'IDM-VTON'}`;
                 if (vtonCategoryTag) vtonCategoryTag.textContent = `Category: ${result.garment_category || 'Upper Body'}`;
                 if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'flex';
 
-                showStatus('success', 'Virtual Try-On Complete', `Successfully generated virtual try-on result using ${result.model || 'IDM-VTON'}.`);
+                showStatus('success', 'Virtual Try-On Complete', `Successfully generated virtual try-on for "${result.product_name || 'Product'}".`);
             } else {
                 if (vtonSpinner) vtonSpinner.style.display = 'none';
                 if (vtonPlaceholder) vtonPlaceholder.style.display = 'flex';
                 
-                const errorMsg = result.error || result.detail || result.message || 'Virtual Try-On generation failed.';
+                const stageInfo = result.stage ? ` [Stage: ${result.stage}]` : '';
+                const rawError = result.error || result.detail || result.message || 'Unknown backend error.';
+                const errorMsg = `Virtual try-on failed: ${rawError}${stageInfo}`;
+                
                 if (vtonPlaceholderText) vtonPlaceholderText.textContent = errorMsg;
                 if (vtonResultImage) vtonResultImage.style.display = 'none';
                 if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';
@@ -526,7 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (vtonSpinner) vtonSpinner.style.display = 'none';
             if (vtonPlaceholder) vtonPlaceholder.style.display = 'flex';
             
-            const connErrorMsg = `Connection Error: ${error.message || error}`;
+            const connErrorMsg = `Virtual try-on failed: ${error.message || error}`;
             if (vtonPlaceholderText) vtonPlaceholderText.textContent = connErrorMsg;
             if (vtonResultImage) vtonResultImage.style.display = 'none';
             if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';

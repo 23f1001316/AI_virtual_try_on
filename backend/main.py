@@ -1,6 +1,7 @@
 import os
 import shutil
 import hashlib
+import uuid
 from typing import Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,6 +40,7 @@ FRONTEND_DIR = os.path.join(os.path.dirname(BASE_DIR), "frontend")
 if os.path.exists(FRONTEND_DIR):
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
+app.mount("/temp_uploads", StaticFiles(directory=UPLOAD_DIR), name="temp_uploads")
 app.mount("/processed_garments", StaticFiles(directory=PROCESSED_DIR), name="processed_garments")
 app.mount("/processed_persons", StaticFiles(directory=PERSONS_DIR), name="processed_persons")
 app.mount("/generated_tryons", StaticFiles(directory=GENERATED_DIR), name="generated_tryons")
@@ -50,48 +52,187 @@ class ProcessGarmentRequest(BaseModel):
     image_url: str
     product_name: Optional[str] = None
 
-# 1. Existing Phase 1 Try-On Endpoint
-@app.post("/api/tryon")
-async def tryon_endpoint(
+# 1. Phase 6 End-to-End Unified Try-On Orchestrator Endpoint
+async def handle_unified_tryon(
+    req: Request,
     product_url: str = Form(...),
-    image: UploadFile = File(...)
+    user_photo: Optional[UploadFile] = File(None),
+    image: Optional[UploadFile] = File(None)
 ):
-    if not product_url.strip():
-        raise HTTPException(status_code=400, detail="Product URL cannot be empty.")
-    
-    if not image or not image.filename:
-        raise HTTPException(status_code=400, detail="Image file is missing.")
-    
-    allowed_extensions = {".jpg", ".jpeg", ".png", ".webp"}
-    file_ext = os.path.splitext(image.filename.lower())[1]
-    if file_ext not in allowed_extensions:
-        raise HTTPException(
-            status_code=400, 
-            detail=f"Unsupported file format '{file_ext}'. Allowed formats: JPG, JPEG, PNG, WEBP."
+    current_stage = "input_validation"
+    try:
+        photo_file = user_photo or image
+        url = (product_url or "").strip()
+
+        # 1. Stage: input_validation
+        if not url:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "input_validation", "error": "Product URL cannot be empty."}
+            )
+
+        if not p_extractor.is_safe_url(url):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "input_validation", "error": "Invalid, unsupported, or unsafe product URL provided."}
+            )
+
+        if not photo_file or not photo_file.filename:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "input_validation", "error": "User photo file is missing."}
+            )
+
+        allowed_extensions = {".jpg", ".jpeg", ".png", ".webp"}
+        file_ext = os.path.splitext(photo_file.filename.lower())[1]
+        if file_ext not in allowed_extensions:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "input_validation", "error": f"Unsupported file format '{file_ext}'. Allowed formats: JPG, JPEG, PNG, WEBP."}
+            )
+
+        base_url = str(req.base_url).rstrip("/")
+
+        # Save original user photo for BEFORE comparison
+        orig_filename = f"user_orig_{uuid.uuid4().hex[:10]}{file_ext}"
+        orig_filepath = os.path.join(UPLOAD_DIR, orig_filename)
+        try:
+            photo_bytes = await photo_file.read()
+            with open(orig_filepath, "wb") as f:
+                f.write(photo_bytes)
+            original_user_image_url = f"{base_url}/temp_uploads/{orig_filename}"
+        except Exception as e_save:
+            import traceback
+            tb = traceback.format_exc()
+            print(f"[Stage user_photo_save Exception]: {e_save}\n{tb}")
+            return JSONResponse(
+                status_code=500,
+                content={"success": False, "stage": "input_validation", "error": f"Failed to save user photo: {str(e_save)}"}
+            )
+
+        # 2. Stage: product_extraction
+        current_stage = "product_extraction"
+        extraction_result = p_extractor.extract_product(url)
+        if not extraction_result.get("success"):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "product_extraction", "error": f"Could not extract product image: {extraction_result.get('message') or 'Extraction failed'}"}
+            )
+
+        product_name = extraction_result.get("name") or "Extracted Product"
+        extracted_image_url = extraction_result.get("image")
+        if not extracted_image_url:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "product_extraction", "error": "Could not extract product image from product URL."}
+            )
+
+        # 3. Stage: person_processing
+        current_stage = "person_processing"
+        person_result = person_processor.process_person(photo_bytes)
+        if not person_result.get("success"):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "person_processing", "error": f"Could not process user photo: {person_result.get('error') or 'Person processing failed'}"}
+            )
+
+        person_filename = person_result.get("filename")
+        processed_person_path = person_result.get("processed_image_path")
+        processed_person_url = f"{base_url}/processed_persons/{person_filename}"
+
+        # 4. Stage: garment_processing
+        current_stage = "garment_processing"
+        garment_result = garment_processor.process_garment(extracted_image_url, product_name=product_name)
+        if not garment_result.get("success"):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "garment_processing", "error": f"Could not prepare garment image: {garment_result.get('error') or 'Garment processing failed'}"}
+            )
+
+        garment_filename = garment_result.get("filename")
+        garment_category = garment_result.get("garment_category", "upper clothing")
+        processed_garment_url = f"{base_url}/processed_garments/{garment_filename}"
+        processed_garment_path = os.path.join(PROCESSED_DIR, garment_filename)
+
+        # 5. Stage: virtual_tryon
+        current_stage = "virtual_tryon"
+        vton_person_path = resolve_local_image_path(processed_person_path or processed_person_url)
+        vton_garment_path = resolve_local_image_path(extracted_image_url or processed_garment_path)
+
+        vton_result = virtual_tryon.generate_tryon(
+            person_image_path=vton_person_path,
+            garment_image_path=vton_garment_path,
+            garment_category=garment_category,
+            garment_description=product_name
         )
 
-    try:
-        safe_filename = f"user_{image.filename}"
-        file_path = os.path.join(UPLOAD_DIR, safe_filename)
-        
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(image.file, buffer)
-            
+        if not vton_result.get("success"):
+            err_detail = vton_result.get("error") or "Virtual Try-On generation failed."
+            print(f"[Phase 6 VTON Stage Failure]: {err_detail}")
+            return JSONResponse(
+                status_code=500,
+                content={"success": False, "stage": "virtual_tryon", "error": err_detail}
+            )
+
+        # 6. Stage: result_saving
+        current_stage = "result_saving"
+        tryon_filename = vton_result.get("filename")
+        generated_image_url = f"{base_url}/generated_tryons/{tryon_filename}"
+
         return JSONResponse(
             status_code=200,
             content={
-                "status": "success",
-                "message": "Product URL and image received successfully.",
-                "data": {
-                    "product_url": product_url,
-                    "saved_filename": safe_filename,
-                    "content_type": image.content_type
-                }
+                "success": True,
+                "product_name": product_name,
+                "product_image": extracted_image_url,
+                "original_image": original_user_image_url,
+                "processed_person_image": processed_person_url,
+                "processed_garment_image": processed_garment_url,
+                "generated_image": generated_image_url,
+                "model": vton_result.get("model", "IDM-VTON"),
+                "garment_category": garment_category,
+                "filename": tryon_filename
             }
         )
     except Exception as e:
-        print(f"Error handling request: {e}")
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+        import traceback
+        tb = traceback.format_exc()
+        print(f"[Phase 6 Orchestration Exception at stage '{current_stage}']: {e}\n{tb}")
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "stage": current_stage,
+                "error": f"Virtual try-on failed during '{current_stage}': {str(e)}"
+            }
+        )
+
+@app.post("/try-on")
+async def tryon_unified_endpoint(
+    req: Request,
+    product_url: str = Form(...),
+    user_photo: Optional[UploadFile] = File(None),
+    image: Optional[UploadFile] = File(None)
+):
+    return await handle_unified_tryon(req, product_url=product_url, user_photo=user_photo, image=image)
+
+@app.post("/api/try-on")
+async def api_tryon_unified_endpoint(
+    req: Request,
+    product_url: str = Form(...),
+    user_photo: Optional[UploadFile] = File(None),
+    image: Optional[UploadFile] = File(None)
+):
+    return await handle_unified_tryon(req, product_url=product_url, user_photo=user_photo, image=image)
+
+@app.post("/api/tryon")
+async def api_tryon_legacy_endpoint(
+    req: Request,
+    product_url: str = Form(...),
+    user_photo: Optional[UploadFile] = File(None),
+    image: Optional[UploadFile] = File(None)
+):
+    return await handle_unified_tryon(req, product_url=product_url, user_photo=user_photo, image=image)
 
 # 2. Phase 2 Product Extraction Endpoint
 @app.post("/api/extract-product")

@@ -144,16 +144,36 @@
                 <!-- Virtual Try-On Result Section -->
                 <div class="vton-result-container" id="vton-result-container" style="display: none;">
                     <h3>VIRTUAL TRY-ON RESULT</h3>
-                    <div class="vton-result-box" id="vton-result-box">
-                        <div class="no-preview-placeholder" id="vton-placeholder">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-                            <p id="vton-placeholder-text">Generating your virtual try-on...</p>
+                    <div class="vton-comparison-grid" id="vton-comparison-grid">
+                        <!-- BEFORE COLUMN -->
+                        <div class="vton-comparison-column">
+                            <h4>BEFORE</h4>
+                            <span class="vton-sub-label">Original Photo</span>
+                            <div class="vton-result-box" id="vton-before-box">
+                                <div class="no-preview-placeholder" id="vton-before-placeholder">
+                                    <i class="fa-solid fa-user"></i>
+                                    <p>Your Photo</p>
+                                </div>
+                                <img id="vton-before-image" src="" alt="Original User Photo" style="display: none;">
+                            </div>
                         </div>
-                        <div class="spinner" id="vton-spinner" style="display: none;"></div>
-                        <img id="vton-result-image" src="" alt="Generated Virtual Try-On Result" style="display: none;">
-                        <div class="product-info-overlay" id="vton-info-overlay" style="display: none;">
-                            <span class="product-tag" id="vton-model-tag">Model: IDM-VTON</span>
-                            <span class="product-tag" id="vton-category-tag">Category: Upper Body</span>
+
+                        <!-- AFTER COLUMN -->
+                        <div class="vton-comparison-column">
+                            <h4>AFTER</h4>
+                            <span class="vton-sub-label">Virtual Try-On Result</span>
+                            <div class="vton-result-box" id="vton-result-box">
+                                <div class="no-preview-placeholder" id="vton-placeholder">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                    <p id="vton-placeholder-text">Creating your virtual try-on...</p>
+                                </div>
+                                <div class="spinner" id="vton-spinner" style="display: none;"></div>
+                                <img id="vton-result-image" src="" alt="Generated Virtual Try-On Result" style="display: none;">
+                                <div class="product-info-overlay" id="vton-info-overlay" style="display: none;">
+                                    <span class="product-tag" id="vton-model-tag">Model: IDM-VTON</span>
+                                    <span class="product-tag" id="vton-category-tag">Category: Upper Body</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
