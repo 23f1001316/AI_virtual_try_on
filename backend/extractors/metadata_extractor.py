@@ -2,6 +2,7 @@ import json
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 from extractors.base_extractor import BaseExtractor
+from extractors.size_chart_extractor import size_chart_extractor
 
 class MetadataExtractor(BaseExtractor):
     def extract(self, url: str, html_content: str = None) -> dict:
@@ -12,7 +13,14 @@ class MetadataExtractor(BaseExtractor):
             "success": False,
             "name": None,
             "image": None,
-            "source": domain
+            "source": domain,
+            "size_chart": {
+                "is_available": False,
+                "message": "Size chart unavailable",
+                "original_unit": "unknown",
+                "normalized_unit": "unknown",
+                "sizes": []
+            }
         }
         
         if not html_content:
@@ -21,6 +29,10 @@ class MetadataExtractor(BaseExtractor):
             except Exception as e:
                 print(f"MetadataExtractor HTTP Fetch Error: {e}")
                 return result
+
+        # Attempt Size Chart Extraction from HTML content
+        size_chart_data = size_chart_extractor.extract_size_chart(html_content)
+        result["size_chart"] = size_chart_data
 
         try:
             soup = BeautifulSoup(html_content, 'html.parser')

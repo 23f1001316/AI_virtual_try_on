@@ -5,13 +5,18 @@ import uuid
 from typing import Optional
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.responses import JSONResponse, HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from services.product_extractor import p_extractor
 from services.garment_processor import garment_processor
 from services.person_processor import person_processor
 from services.virtual_tryon import virtual_tryon
+from services.fittwin_service import fittwin_calculator
+from extractors.size_chart_extractor import size_chart_extractor
+from models.fittwin_models import UserProfile, FitRecommendationResponse
+from models.return_guard_models import ReturnGuardInput, ReturnGuardOutput
+from services.return_guard_service import return_guard_service
 
 app = FastAPI(title="AI Virtual Try-On Assistant Backend")
 
@@ -40,6 +45,27 @@ FRONTEND_DIR = os.path.join(os.path.dirname(BASE_DIR), "frontend")
 if os.path.exists(FRONTEND_DIR):
     app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
+@app.get("/", response_class=FileResponse)
+async def serve_root_index():
+    index_path = os.path.join(FRONTEND_DIR, "index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path)
+    return JSONResponse(status_code=404, content={"error": "index.html not found"})
+
+@app.get("/styles.css", response_class=FileResponse)
+async def serve_root_styles():
+    styles_path = os.path.join(FRONTEND_DIR, "styles.css")
+    if os.path.exists(styles_path):
+        return FileResponse(styles_path)
+    return JSONResponse(status_code=404, content={"error": "styles.css not found"})
+
+@app.get("/app.js", response_class=FileResponse)
+async def serve_root_app_js():
+    js_path = os.path.join(FRONTEND_DIR, "app.js")
+    if os.path.exists(js_path):
+        return FileResponse(js_path)
+    return JSONResponse(status_code=404, content={"error": "app.js not found"})
+
 app.mount("/temp_uploads", StaticFiles(directory=UPLOAD_DIR), name="temp_uploads")
 app.mount("/processed_garments", StaticFiles(directory=PROCESSED_DIR), name="processed_garments")
 app.mount("/processed_persons", StaticFiles(directory=PERSONS_DIR), name="processed_persons")
@@ -57,7 +83,15 @@ async def handle_unified_tryon(
     req: Request,
     product_url: str = Form(...),
     user_photo: Optional[UploadFile] = File(None),
-    image: Optional[UploadFile] = File(None)
+    image: Optional[UploadFile] = File(None),
+    fit_height: Optional[float] = Form(None),
+    fit_chest: Optional[float] = Form(None),
+    fit_waist: Optional[float] = Form(None),
+    fit_shoulder: Optional[float] = Form(None),
+    fit_hip: Optional[float] = Form(None),
+    fit_sleeve: Optional[float] = Form(None),
+    fit_unit: Optional[str] = Form("cm"),
+    fit_preference: Optional[str] = Form("Regular")
 ):
     current_stage = "input_validation"
     try:
@@ -97,9 +131,9 @@ async def handle_unified_tryon(
         orig_filename = f"user_orig_{uuid.uuid4().hex[:10]}{file_ext}"
         orig_filepath = os.path.join(UPLOAD_DIR, orig_filename)
         try:
-            photo_bytes = await photo_file.read()
+            content = await photo_file.read()
             with open(orig_filepath, "wb") as f:
-                f.write(photo_bytes)
+                f.write(content)
             original_user_image_url = f"{base_url}/temp_uploads/{orig_filename}"
         except Exception as e_save:
             import traceback
@@ -112,56 +146,90 @@ async def handle_unified_tryon(
 
         # 2. Stage: product_extraction
         current_stage = "product_extraction"
-        extraction_result = p_extractor.extract_product(url)
-        if not extraction_result.get("success"):
+        extraction_res = p_extractor.extract_product(url)
+        if not extraction_res.get("success"):
             return JSONResponse(
                 status_code=400,
-                content={"success": False, "stage": "product_extraction", "error": f"Could not extract product image: {extraction_result.get('message') or 'Extraction failed'}"}
+                content={"success": False, "stage": "product_extraction", "error": extraction_res.get("message") or "Could not extract product from URL."}
             )
 
-        product_name = extraction_result.get("name") or "Extracted Product"
-        extracted_image_url = extraction_result.get("image")
-        if not extracted_image_url:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "stage": "product_extraction", "error": "Could not extract product image from product URL."}
-            )
+        extracted_image_url = extraction_res.get("image")
+        product_name = extraction_res.get("name")
+        size_chart = extraction_res.get("size_chart", {})
 
-        # 3. Stage: person_processing
-        current_stage = "person_processing"
-        person_result = person_processor.process_person(photo_bytes)
-        if not person_result.get("success"):
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "stage": "person_processing", "error": f"Could not process user photo: {person_result.get('error') or 'Person processing failed'}"}
-            )
+        # Independent FitTwin calculation if user measurements provided
+        fittwin_result = None
+        if fit_height and fit_chest and fit_waist:
+            try:
+                user_prof = UserProfile(
+                    height=fit_height,
+                    chest=fit_chest,
+                    waist=fit_waist,
+                    shoulder=fit_shoulder,
+                    hip=fit_hip,
+                    sleeve_length=fit_sleeve,
+                    unit=fit_unit or "cm",
+                    preferred_fit=fit_preference or "Regular"
+                )
+                garment_cat = garment_processor.infer_garment_category(product_name)
+                rec = fittwin_calculator.calculate_fit(user_prof, size_chart, garment_cat)
+                fittwin_result = {
+                    "success": True,
+                    "product_name": product_name,
+                    "recommended_size": rec.recommended_size,
+                    "confidence": rec.confidence_score,
+                    "confidence_reason": rec.confidence_reason,
+                    "confidence_breakdown": rec.confidence_breakdown,
+                    "fit_status": rec.fit_status,
+                    "preferred_fit_applied": rec.preferred_fit_applied,
+                    "compared_dimensions_count": rec.compared_dimensions_count,
+                    "compared_dimensions": rec.compared_dimensions,
+                    "ignored_dimensions": rec.ignored_dimensions,
+                    "dimension_results": {k: v.dict() for k, v in rec.dimension_results.items()},
+                    "explanation": rec.reason,
+                    "warnings": rec.data_quality_warnings,
+                    "data_quality": {
+                        "is_chart_available": rec.is_chart_available,
+                        "original_unit": size_chart.get("original_unit", "unknown"),
+                        "normalized_unit": size_chart.get("normalized_unit", "unknown"),
+                        "source": extraction_res.get("source", "unknown")
+                    }
+                }
+            except Exception as ft_e:
+                print(f"[Phase 6 FitTwin Soft Failure]: {ft_e}")
+                fittwin_result = None
 
-        person_filename = person_result.get("filename")
-        processed_person_path = person_result.get("processed_image_path")
-        processed_person_url = f"{base_url}/processed_persons/{person_filename}"
-
-        # 4. Stage: garment_processing
+        # 3. Stage: garment_processing
         current_stage = "garment_processing"
-        garment_result = garment_processor.process_garment(extracted_image_url, product_name=product_name)
-        if not garment_result.get("success"):
+        garment_res = garment_processor.process_garment(extracted_image_url, product_name=product_name)
+        if not garment_res.get("success"):
             return JSONResponse(
                 status_code=400,
-                content={"success": False, "stage": "garment_processing", "error": f"Could not prepare garment image: {garment_result.get('error') or 'Garment processing failed'}"}
+                content={"success": False, "stage": "garment_processing", "error": garment_res.get("message") or "Garment processing failed."}
             )
 
-        garment_filename = garment_result.get("filename")
-        garment_category = garment_result.get("garment_category", "upper clothing")
+        garment_filename = garment_res.get("filename")
+        garment_category = garment_res.get("garment_category", "upper clothing")
         processed_garment_url = f"{base_url}/processed_garments/{garment_filename}"
         processed_garment_path = os.path.join(PROCESSED_DIR, garment_filename)
 
+        # 4. Stage: person_processing
+        current_stage = "person_processing"
+        person_result = person_processor.process_person(content)
+        if not person_result.get("success"):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "stage": "person_processing", "error": person_result.get("error") or "Person processing failed."}
+            )
+
+        person_filename = person_result.get("filename")
+        processed_person_url = f"{base_url}/processed_persons/{person_filename}"
+
         # 5. Stage: virtual_tryon
         current_stage = "virtual_tryon"
-        vton_person_path = resolve_local_image_path(processed_person_path or processed_person_url)
-        vton_garment_path = resolve_local_image_path(extracted_image_url or processed_garment_path)
-
         vton_result = virtual_tryon.generate_tryon(
-            person_image_path=vton_person_path,
-            garment_image_path=vton_garment_path,
+            person_image_path=orig_filepath,
+            garment_image_path=processed_garment_path,
             garment_category=garment_category,
             garment_description=product_name
         )
@@ -171,7 +239,7 @@ async def handle_unified_tryon(
             print(f"[Phase 6 VTON Stage Failure]: {err_detail}")
             return JSONResponse(
                 status_code=500,
-                content={"success": False, "stage": "virtual_tryon", "error": err_detail}
+                content={"success": False, "stage": "virtual_tryon", "error": err_detail, "fittwin_result": fittwin_result}
             )
 
         # 6. Stage: result_saving
@@ -191,7 +259,8 @@ async def handle_unified_tryon(
                 "generated_image": generated_image_url,
                 "model": vton_result.get("model", "IDM-VTON"),
                 "garment_category": garment_category,
-                "filename": tryon_filename
+                "filename": tryon_filename,
+                "fittwin_result": fittwin_result
             }
         )
     except Exception as e:
@@ -212,18 +281,44 @@ async def tryon_unified_endpoint(
     req: Request,
     product_url: str = Form(...),
     user_photo: Optional[UploadFile] = File(None),
-    image: Optional[UploadFile] = File(None)
+    image: Optional[UploadFile] = File(None),
+    fit_height: Optional[float] = Form(None),
+    fit_chest: Optional[float] = Form(None),
+    fit_waist: Optional[float] = Form(None),
+    fit_shoulder: Optional[float] = Form(None),
+    fit_hip: Optional[float] = Form(None),
+    fit_sleeve: Optional[float] = Form(None),
+    fit_unit: Optional[str] = Form("cm"),
+    fit_preference: Optional[str] = Form("Regular")
 ):
-    return await handle_unified_tryon(req, product_url=product_url, user_photo=user_photo, image=image)
+    return await handle_unified_tryon(
+        req, product_url=product_url, user_photo=user_photo, image=image,
+        fit_height=fit_height, fit_chest=fit_chest, fit_waist=fit_waist,
+        fit_shoulder=fit_shoulder, fit_hip=fit_hip, fit_sleeve=fit_sleeve,
+        fit_unit=fit_unit, fit_preference=fit_preference
+    )
 
 @app.post("/api/try-on")
 async def api_tryon_unified_endpoint(
     req: Request,
     product_url: str = Form(...),
     user_photo: Optional[UploadFile] = File(None),
-    image: Optional[UploadFile] = File(None)
+    image: Optional[UploadFile] = File(None),
+    fit_height: Optional[float] = Form(None),
+    fit_chest: Optional[float] = Form(None),
+    fit_waist: Optional[float] = Form(None),
+    fit_shoulder: Optional[float] = Form(None),
+    fit_hip: Optional[float] = Form(None),
+    fit_sleeve: Optional[float] = Form(None),
+    fit_unit: Optional[str] = Form("cm"),
+    fit_preference: Optional[str] = Form("Regular")
 ):
-    return await handle_unified_tryon(req, product_url=product_url, user_photo=user_photo, image=image)
+    return await handle_unified_tryon(
+        req, product_url=product_url, user_photo=user_photo, image=image,
+        fit_height=fit_height, fit_chest=fit_chest, fit_waist=fit_waist,
+        fit_shoulder=fit_shoulder, fit_hip=fit_hip, fit_sleeve=fit_sleeve,
+        fit_unit=fit_unit, fit_preference=fit_preference
+    )
 
 @app.post("/api/tryon")
 async def api_tryon_legacy_endpoint(
@@ -260,7 +355,8 @@ def extract_product_endpoint(request: ExtractProductRequest):
                     "success": True,
                     "name": result.get("name"),
                     "image": result.get("image"),
-                    "source": result.get("source")
+                    "source": result.get("source"),
+                    "size_chart": result.get("size_chart")
                 }
             )
         else:
@@ -276,6 +372,138 @@ def extract_product_endpoint(request: ExtractProductRequest):
             status_code=500,
             content={"success": False, "message": f"Server error: {str(e)}"}
         )
+
+# FitTwin Profile Validation Endpoint
+@app.post("/api/fittwin/profile")
+def validate_user_profile(profile: UserProfile):
+    try:
+        norm_profile = profile.to_normalized_cm()
+        return JSONResponse(
+            status_code=200,
+            content={
+                "success": True,
+                "message": "User profile validated successfully.",
+                "profile": profile.dict(),
+                "normalized_profile": norm_profile.dict()
+            }
+        )
+    except Exception as e:
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": str(e)}
+        )
+
+class FitRecommendationRequest(BaseModel):
+    product_url: str
+    user_profile: UserProfile
+    custom_size_chart_text: Optional[str] = None
+
+def handle_fit_recommendation(request_data: FitRecommendationRequest):
+    url = request_data.product_url.strip()
+    if not url or not p_extractor.is_safe_url(url):
+        return JSONResponse(
+            status_code=400,
+            content={"success": False, "error": "Invalid, unsupported, or unsafe product URL provided."}
+        )
+
+    try:
+        # Step 1: Extract Product Metadata & Size Chart
+        extraction_res = p_extractor.extract_product(url)
+        if not extraction_res.get("success"):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "error": extraction_res.get("message") or "Could not extract product from URL."}
+            )
+
+        size_chart = extraction_res.get("size_chart", {})
+
+        # Optional: Override with custom size chart text if provided by user
+        if request_data.custom_size_chart_text and request_data.custom_size_chart_text.strip():
+            custom_chart = size_chart_extractor.extract_from_text(request_data.custom_size_chart_text.strip())
+            if custom_chart and custom_chart.get("is_available"):
+                size_chart = custom_chart
+
+        product_name = extraction_res.get("name")
+        garment_category = garment_processor.infer_garment_category(product_name)
+
+        # Step 2: Deterministic Fit Recommendation Calculation
+        recommendation = fittwin_calculator.calculate_fit(
+            user_profile=request_data.user_profile,
+            size_chart=size_chart,
+            garment_category=garment_category
+        )
+
+        diag = size_chart.get("diagnostics", {})
+        all_warnings = list(recommendation.data_quality_warnings)
+        if diag.get("unsupported_headers"):
+            unsupported_str = ", ".join(diag["unsupported_headers"])
+            all_warnings.append(f"Header columns not recognized for body matching: {unsupported_str}.")
+
+        res_dict = {
+            "success": True,
+            "product_name": product_name,
+            "recommended_size": recommendation.recommended_size,
+            "confidence": recommendation.confidence_score,
+            "confidence_score": recommendation.confidence_score,
+            "is_chart_available": recommendation.is_chart_available,
+            "confidence_reason": recommendation.confidence_reason,
+            "confidence_breakdown": recommendation.confidence_breakdown,
+            "fit_status": recommendation.fit_status,
+            "preferred_fit_applied": recommendation.preferred_fit_applied,
+            "compared_dimensions_count": recommendation.compared_dimensions_count,
+            "compared_dimensions": recommendation.compared_dimensions,
+            "ignored_dimensions": recommendation.ignored_dimensions,
+            "dimension_results": {k: v.dict() for k, v in recommendation.dimension_results.items()},
+            "explanation": recommendation.reason,
+            "reason": recommendation.reason,
+            "warnings": all_warnings,
+            "diagnostics": diag,
+            "data_quality": {
+                "is_chart_available": recommendation.is_chart_available,
+                "original_unit": size_chart.get("original_unit", "unknown"),
+                "normalized_unit": size_chart.get("normalized_unit", "unknown"),
+                "source": extraction_res.get("source", "unknown"),
+                "diagnostics": diag
+            }
+        }
+        return JSONResponse(status_code=200, content=res_dict)
+    except Exception as e:
+        import traceback
+        tb = traceback.format_exc()
+        print(f"[FitTwin Recommendation Error]: {e}\n{tb}")
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": f"FitTwin calculation error: {str(e)}"}
+        )
+
+@app.post("/api/fittwin/recommend")
+def fittwin_recommend_endpoint(request_data: FitRecommendationRequest):
+    return handle_fit_recommendation(request_data)
+
+@app.post("/api/recommend-size")
+def api_recommend_size_endpoint(request_data: FitRecommendationRequest):
+    return handle_fit_recommendation(request_data)
+
+@app.post("/api/return-guard/evaluate", response_model=ReturnGuardOutput)
+def handle_return_guard_evaluation(input_data: ReturnGuardInput):
+    """
+    Evaluates return risk deterministically consuming FitTwin output, Product Info, Reviews Data, and User Preferences.
+    """
+    try:
+        output = return_guard_service.evaluate_return_risk(input_data)
+        return output
+    except Exception as e:
+        import traceback
+        tb = traceback.format_exc()
+        print(f"[ReturnGuard Evaluation Error]: {e}\n{tb}")
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": f"ReturnGuard evaluation failed: {str(e)}"}
+        )
+
+@app.post("/recommend-size")
+def recommend_size_endpoint(request_data: FitRecommendationRequest):
+    return handle_fit_recommendation(request_data)
 
 class ExtractAndProcessRequest(BaseModel):
     product_url: Optional[str] = None
@@ -406,7 +634,8 @@ def handle_extract_and_process(request_data: ExtractAndProcessRequest, req: Requ
             "width": processing_result.get("canvas_size", (768, 1024))[0],
             "height": processing_result.get("canvas_size", (768, 1024))[1],
             "filename": filename,
-            "source": source
+            "source": source,
+            "size_chart": extraction_result.get("size_chart")
         }
     )
 
@@ -698,6 +927,41 @@ async def mock_product_custom():
             <h1 id="mock-product-title">Retro Cotton Hoodie</h1>
             <img id="mock-product-image" src="/static/test_image.jpg" alt="Product image" />
             <p>Testing fallback custom id/class selector parsing rules.</p>
+        </div>
+    </body>
+    </html>
+    """
+
+@app.get("/mock-store/product-sizechart", response_class=HTMLResponse)
+async def mock_product_sizechart():
+    return """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Mock Size Chart Page</title>
+    </head>
+    <body>
+        <div class="product-container">
+            <h1 id="mock-product-title">Tailored Oxford Shirt</h1>
+            <img id="mock-product-image" src="/static/test_image.jpg" alt="Product image" />
+            <div id="size-guide">
+                <h2>Size Guide (in inches)</h2>
+                <table class="size-table">
+                    <thead>
+                        <tr>
+                            <th>Size</th>
+                            <th>Chest (in)</th>
+                            <th>Waist (in)</th>
+                            <th>Shoulder (in)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>S</td><td>34-36</td><td>28-30</td><td>16.5</td></tr>
+                        <tr><td>M</td><td>38-40</td><td>32-34</td><td>17.5</td></tr>
+                        <tr><td>L</td><td>42-44</td><td>36-38</td><td>18.5</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </body>
     </html>

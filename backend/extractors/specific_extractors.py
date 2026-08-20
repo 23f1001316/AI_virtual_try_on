@@ -1,5 +1,6 @@
 from urllib.parse import urlparse
 from extractors.base_extractor import BaseExtractor
+from extractors.size_chart_extractor import size_chart_extractor
 from bs4 import BeautifulSoup
 
 class UnsplashExtractor(BaseExtractor):
@@ -15,7 +16,14 @@ class UnsplashExtractor(BaseExtractor):
             "success": False,
             "name": None,
             "image": None,
-            "source": domain
+            "source": domain,
+            "size_chart": {
+                "is_available": False,
+                "message": "Size chart unavailable",
+                "original_unit": "unknown",
+                "normalized_unit": "unknown",
+                "sizes": []
+            }
         }
         
         if not html_content:
@@ -64,7 +72,14 @@ class MockStoreExtractor(BaseExtractor):
             "success": False,
             "name": None,
             "image": None,
-            "source": f"Mock E-Commerce Store ({domain})"
+            "source": f"Mock E-Commerce Store ({domain})",
+            "size_chart": {
+                "is_available": False,
+                "message": "Size chart unavailable",
+                "original_unit": "unknown",
+                "normalized_unit": "unknown",
+                "sizes": []
+            }
         }
         
         if not html_content:
@@ -73,6 +88,10 @@ class MockStoreExtractor(BaseExtractor):
             except Exception as e:
                 print(f"MockStoreExtractor fetch error: {e}")
                 return result
+
+        # Attempt Size Chart Extraction from HTML content
+        size_chart_data = size_chart_extractor.extract_size_chart(html_content)
+        result["size_chart"] = size_chart_data
 
         try:
             soup = BeautifulSoup(html_content, 'html.parser')

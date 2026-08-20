@@ -69,6 +69,93 @@
                     <span class="error-text" id="image-error">Please select an image file</span>
                 </div>
 
+                <!-- FitTwin Profile & Measurements Section -->
+                <div class="fittwin-profile-card">
+                    <div class="fittwin-header">
+                        <div class="fittwin-title">
+                            <i class="fa-solid fa-ruler-combined"></i>
+                            <h3>FitTwin — Size & Fit Profile</h3>
+                        </div>
+                        <div class="fittwin-unit-toggle">
+                            <span class="unit-label">Unit:</span>
+                            <button type="button" class="unit-btn active" id="btn-unit-cm">cm</button>
+                            <button type="button" class="unit-btn" id="btn-unit-in">in</button>
+                        </div>
+                    </div>
+                    <p class="fittwin-subtitle">Enter your measurements to receive automated clothing size recommendations.</p>
+                    
+                    <div class="fittwin-grid">
+                        <div class="fittwin-input-group">
+                            <label for="fit-height">Height <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-height" placeholder="175" value="175" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group">
+                            <label for="fit-chest">Chest / Bust <span class="req-star">*</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-chest" placeholder="92" value="92" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group">
+                            <label for="fit-waist">Waist <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-waist" placeholder="76" value="76" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group">
+                            <label for="fit-shoulder">Shoulder <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-shoulder" placeholder="30" value="30" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group">
+                            <label for="fit-hip">Hip <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-hip" placeholder="95" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group">
+                            <label for="fit-sleeve">Sleeve <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-sleeve" placeholder="62" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group full-width">
+                            <label for="fit-preference">Preferred Fit</label>
+                            <select id="fit-preference">
+                                <option value="Slim">Slim (Tailored / Snug fit)</option>
+                                <option value="Regular" selected>Regular (Standard fit)</option>
+                                <option value="Relaxed">Relaxed (Comfortable fit)</option>
+                                <option value="Oversized">Oversized (Loose fit)</option>
+                            </select>
+                        </div>
+
+                        <div class="fittwin-input-group full-width">
+                            <label for="custom-sizechart-input">Custom Size Chart Table <span class="opt-tag">(Optional — paste table text if retailer chart unavailable)</span></label>
+                            <textarea id="custom-sizechart-input" rows="3" placeholder="Size&#9;Bust (in)&#9;Waist (in)&#9;Across Shoulder (in)&#10;S&#9;39.0&#9;38.0&#9;14.5&#10;M&#9;41.0&#9;40.0&#9;15.0"></textarea>
+                        </div>
+                    </div>
+                    <span class="error-text" id="fittwin-profile-error" style="display: none;"></span>
+                    <button type="button" class="fittwin-check-btn" id="fittwin-check-btn">
+                        <i class="fa-solid fa-calculator"></i>
+                        <span class="check-btn-text">CHECK MY FIT</span>
+                        <div class="spinner spinner-sm" id="fittwin-spinner" style="display: none;"></div>
+                    </button>
+                </div>
+
                 <!-- 3-Column Previews Container -->
                 <div class="previews-section" id="previews-section" style="display: none;">
                     <!-- Column 1: YOUR PHOTO / PROCESSED PERSON -->
@@ -140,6 +227,212 @@
                     <span class="btn-text">TRY IT ON</span>
                     <div class="spinner" id="btn-spinner" style="display: none;"></div>
                 </button>
+
+                <!-- FitTwin Size & Fit Recommendation Result Section -->
+                <div class="fittwin-result-container" id="fittwin-result-container" style="display: none;">
+                    <div class="fittwin-result-header">
+                        <i class="fa-solid fa-ruler-combined"></i>
+                        <h3>FITTWIN SIZE & FIT RECOMMENDATION</h3>
+                    </div>
+
+                    <div class="fittwin-disclaimer-note">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <p><strong>Size & Fit Intelligence Note:</strong> Virtual Try-On displays visual appearance, while FitTwin calculates dimensional size matching based on retailer size chart data. Based on the available measurements and size-chart data, recommendations represent best dimensional matches.</p>
+                    </div>
+
+                    <div class="fittwin-hero-grid">
+                        <div class="fittwin-hero-card">
+                            <span class="hero-label">RECOMMENDED SIZE</span>
+                            <div class="hero-badge" id="fit-rec-size">M</div>
+                        </div>
+                        <div class="fittwin-hero-card">
+                            <span class="hero-label">FIT MATCH CONFIDENCE</span>
+                            <div class="hero-val" id="fit-rec-confidence">96%</div>
+                            <span class="hero-subtext" id="fit-rec-status">Optimal Match</span>
+                        </div>
+                        <div class="fittwin-hero-card">
+                            <span class="hero-label">PROFILE FIT STYLE</span>
+                            <div class="hero-val" id="fit-rec-style">Regular</div>
+                            <span class="hero-subtext">User Preference</span>
+                        </div>
+                    </div>
+
+                    <!-- Dimensions Compared & Not Used Stats Bar -->
+                    <div class="fittwin-stats-bar" id="fittwin-stats-bar">
+                        <span class="stat-item"><i class="fa-solid fa-scale-balanced"></i> <strong>Dimensions compared:</strong> <span id="fit-compared-count">0</span></span>
+                        <span class="stat-item"><i class="fa-solid fa-eye-slash"></i> <strong>Dimensions not used:</strong> <span id="fit-notused-count">0</span></span>
+                    </div>
+
+                    <!-- Dimension Breakdown Table -->
+                    <div class="fittwin-breakdown-card">
+                        <h4>DIMENSIONAL BREAKDOWN</h4>
+                        <table class="fittwin-table">
+                            <thead>
+                                <tr>
+                                    <th>Dimension</th>
+                                    <th>Your Measurement</th>
+                                    <th>Product Target Range</th>
+                                    <th>Fit Evaluation</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fittwin-table-body">
+                                <!-- Dynamic rows -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Explanation Box -->
+                    <div class="fittwin-explanation-box">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <p id="fittwin-explanation-text">Size M is recommended because it provides the closest match across your chest and waist measurements.</p>
+                    </div>
+
+                    <!-- Warnings Box -->
+                    <div class="fittwin-warnings-box" id="fittwin-warnings-box" style="display: none;">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <p id="fittwin-warning-text">Some measurements were unavailable, so the recommendation has lower certainty.</p>
+                    </div>
+                </div>
+
+                <!-- ReturnGuard — Return Risk Section -->
+                <div class="returnguard-result-container" id="returnguard-result-container" style="display: none;">
+                    <div class="returnguard-header">
+                        <div class="returnguard-title-group">
+                            <i class="fa-solid fa-shield-halved"></i>
+                            <h3>RETURNGUARD — RETURN RISK</h3>
+                        </div>
+                        <div class="returnguard-score-badge-group">
+                            <span class="returnguard-badge low" id="returnguard-risk-badge">LOW RISK</span>
+                            <span class="returnguard-score-pill" id="returnguard-score-pill" title="Deterministic Risk Score (0.00 lowest risk - 1.00 highest risk)">
+                                Risk Index: <strong id="returnguard-score-val">0.18</strong> / 1.0
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- 4-Contribution Evidence Grid -->
+                    <div class="returnguard-evidence-grid">
+                        <!-- Fit Contribution -->
+                        <div class="rg-evidence-card">
+                            <div class="rg-card-header">
+                                <i class="fa-solid fa-ruler-combined"></i>
+                                <h4>Fit Evidence</h4>
+                            </div>
+                            <ul class="rg-evidence-list">
+                                <li>Recommended Size: <strong id="rg-fit-size">Size M</strong></li>
+                                <li>Fit Confidence: <strong id="rg-fit-confidence">85%</strong></li>
+                                <li>Compared Dimensions: <strong id="rg-fit-dims">2 dimensions</strong></li>
+                            </ul>
+                        </div>
+
+                        <!-- Review Contribution -->
+                        <div class="rg-evidence-card">
+                            <div class="rg-card-header">
+                                <i class="fa-solid fa-comments"></i>
+                                <h4>Review Evidence</h4>
+                            </div>
+                            <div id="rg-review-content">
+                                <div class="rg-coverage-badge" id="rg-review-coverage">Coverage: limited (4 reviews)</div>
+                                <div class="rg-signals-tags" id="rg-review-signals">
+                                    <span class="rg-signal-tag positive">true_to_size (1)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Preference Contribution -->
+                        <div class="rg-evidence-card">
+                            <div class="rg-card-header">
+                                <i class="fa-solid fa-sliders"></i>
+                                <h4>Preference Evidence</h4>
+                            </div>
+                            <ul class="rg-evidence-list">
+                                <li>Your Preference: <strong id="rg-pref-user">Regular</strong></li>
+                                <li>FitTwin Profile: <strong id="rg-pref-fittwin">Regular</strong></li>
+                                <li>Mismatch Status: <span class="status-pill matched" id="rg-pref-mismatch">No Mismatch</span></li>
+                            </ul>
+                        </div>
+
+                        <!-- Product & Data Contribution -->
+                        <div class="rg-evidence-card">
+                            <div class="rg-card-header">
+                                <i class="fa-solid fa-box-open"></i>
+                                <h4>Product & Data Risk</h4>
+                            </div>
+                            <ul class="rg-evidence-list">
+                                <li>Fabric Material: <strong id="rg-prod-material">100% Cotton</strong></li>
+                                <li>Stock Availability: <strong id="rg-prod-stock">Full Stock</strong></li>
+                                <li>Chart Metadata: <strong id="rg-prod-chart">Complete</strong></li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Why Explanation Box -->
+                    <div class="returnguard-explanation-card">
+                        <div class="rg-explanation-header">
+                            <i class="fa-solid fa-circle-question"></i>
+                            <h4>Why is the risk classified as <span id="rg-risk-level-name">Low</span>?</h4>
+                        </div>
+                        <ul class="rg-reasons-list" id="rg-reasons-list">
+                            <li><i class="fa-solid fa-circle-check pos"></i> FitTwin confirmed optimal match for Size S across 2 comparable measurements</li>
+                        </ul>
+                    </div>
+
+                    <!-- Recommended Action Card -->
+                    <div class="returnguard-action-card">
+                        <i class="fa-solid fa-lightbulb"></i>
+                        <div class="rg-action-text">
+                            <strong>Recommendation:</strong>
+                            <p id="rg-action-guidance">Your selected size appears to have a low return-risk profile.</p>
+                        </div>
+                    </div>
+
+                    <!-- Expandable Accordion Toggle -->
+                    <button type="button" class="rg-toggle-expand-btn" id="rg-toggle-expand-btn">
+                        <span><i class="fa-solid fa-chevron-down" id="rg-expand-chevron"></i> Why this risk? — View Risk Factors & Evidence Breakdown</span>
+                    </button>
+
+                    <!-- Expandable Drawer -->
+                    <div class="returnguard-expandable-drawer" id="returnguard-expandable-drawer" style="display: none;">
+                        <div class="rg-drawer-grid">
+                            <!-- FIT EVIDENCE -->
+                            <div class="rg-cat-block">
+                                <div class="rg-cat-header"><i class="fa-solid fa-ruler"></i> <h4>FIT</h4></div>
+                                <ul class="rg-cat-list" id="rg-cat-fit-list">
+                                    <li><i class="fa-solid fa-check pos"></i> Chest matched the recommended size</li>
+                                </ul>
+                            </div>
+
+                            <!-- REVIEWS EVIDENCE -->
+                            <div class="rg-cat-block">
+                                <div class="rg-cat-header"><i class="fa-solid fa-comments"></i> <h4>REVIEWS</h4></div>
+                                <ul class="rg-cat-list" id="rg-cat-reviews-list">
+                                    <li class="empty-notice">No evidence available</li>
+                                </ul>
+                            </div>
+
+                            <!-- PREFERENCE EVIDENCE -->
+                            <div class="rg-cat-block">
+                                <div class="rg-cat-header"><i class="fa-solid fa-sliders"></i> <h4>PREFERENCE</h4></div>
+                                <ul class="rg-cat-list" id="rg-cat-pref-list">
+                                    <li><i class="fa-solid fa-check pos"></i> User preferred fit matches recommended fit</li>
+                                </ul>
+                            </div>
+
+                            <!-- PRODUCT INFORMATION EVIDENCE -->
+                            <div class="rg-cat-block">
+                                <div class="rg-cat-header"><i class="fa-solid fa-box"></i> <h4>PRODUCT INFORMATION</h4></div>
+                                <ul class="rg-cat-list" id="rg-cat-prod-list">
+                                    <li><i class="fa-solid fa-check pos"></i> Size chart available</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ReturnGuard Uncalculated Notice (Pre-condition state) -->
+                <div class="rg-uncalculated-container" id="rg-uncalculated-container" style="display: flex;">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <p><strong>RETURNGUARD — RETURN RISK ASSESSMENT</strong><br>Complete FitTwin size analysis first to view ReturnGuard risk assessment.</p>
+                </div>
 
                 <!-- Virtual Try-On Result Section -->
                 <div class="vton-result-container" id="vton-result-container" style="display: none;">
