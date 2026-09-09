@@ -98,4 +98,4 @@ def test_chart_without_inseam_does_not_fail():
     res = fittwin_calculator.calculate_fit(user_prof, top_chart_no_inseam, garment_category="top")
     assert res.recommended_size == "M"
     assert "Inseam" not in res.ignored_dimensions
-    assert res.fit_status in ["OPTIMAL_FIT", "ACCEPTABLE_FIT"]
+    assert res.fit_status == "OPTIMAL_FIT"

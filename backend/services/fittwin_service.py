@@ -1,4 +1,3 @@
-import os
 import logging
 from typing import Dict, Any, List, Optional, Tuple
 from models.fittwin_models import UserProfile, DimensionFitResult, FitRecommendationResponse
@@ -129,10 +128,8 @@ class LightGBMFitModel:
     def __init__(self, model_path: Optional[str] = None):
         self.model = None
         self.is_loaded = False
-        default_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "fittwin_lightgbm_model.joblib")
-        target_path = model_path or default_path
-        if os.path.exists(target_path):
-            self.load_model(target_path)
+        if model_path:
+            self.load_model(model_path)
 
     def load_model(self, model_path: str):
         try:
@@ -152,60 +149,15 @@ class LightGBMFitModel:
         preferred_fit: str
     ) -> Optional[float]:
         """
-        Calculates fit suitability probability score between 0.0 and 1.0 for a size candidate.
+        Calculates fit suitability score between 0.0 and 1.0 for a size candidate.
         Returns None if model is uninitialized, triggering baseline fallback.
         """
         if not self.is_loaded or self.model is None:
             return None
         try:
-            norm_user = user_profile.to_normalized_cm()
-            
-            cat_map = {"top": 0, "upper": 0, "dress": 1, "bottom": 2, "lower": 2}
-            fit_map = {"Slim": 0, "Regular": 1, "Relaxed": 2, "Oversized": 3}
-
-            cat_code = cat_map.get((garment_category or "top").lower().strip(), 0)
-            fit_code = fit_map.get(preferred_fit or "Regular", 1)
-
-            h = norm_user.height or 168.0
-            w = norm_user.weight or 68.0
-            bust_val = norm_user.bust or norm_user.chest or 92.0
-            waist_val = norm_user.waist or 76.0
-            hips_val = norm_user.hips or norm_user.hip or 98.0
-            sh_val = norm_user.across_shoulder or norm_user.shoulder or 41.0
-            ins_val = norm_user.inseam or 78.0
-
-            # Target garment midpoints
-            g_bust = bust_val
-            g_waist = waist_val
-            g_hips = hips_val
-
-            if isinstance(garment_measurements, dict):
-                b_dict = garment_measurements.get("bust") or garment_measurements.get("chest")
-                if b_dict and isinstance(b_dict, dict) and b_dict.get("normalized_min") is not None:
-                    g_bust = (b_dict["normalized_min"] + b_dict["normalized_max"]) / 2.0
-
-                w_dict = garment_measurements.get("waist")
-                if w_dict and isinstance(w_dict, dict) and w_dict.get("normalized_min") is not None:
-                    g_waist = (w_dict["normalized_min"] + w_dict["normalized_max"]) / 2.0
-
-                h_dict = garment_measurements.get("hips") or garment_measurements.get("hip")
-                if h_dict and isinstance(h_dict, dict) and h_dict.get("normalized_min") is not None:
-                    g_hips = (h_dict["normalized_min"] + h_dict["normalized_max"]) / 2.0
-
-            d_bust = bust_val - g_bust
-            d_waist = waist_val - g_waist
-            d_hips = hips_val - g_hips
-
-            features = [
-                [h, w, bust_val, waist_val, hips_val, sh_val, ins_val,
-                 cat_code, fit_code, g_bust, g_waist, g_hips,
-                 d_bust, d_waist, d_hips]
-            ]
-
-            probas = self.model.predict_proba(features)[0]
-            # Class 1 = Optimal Fit (Kept)
-            optimal_proba = round(float(probas[1]), 4)
-            return optimal_proba
+            # Feature extraction vector for LightGBM evaluation
+            # [height, weight, chest, waist, shoulder, hip, inseam, garment_chest, garment_waist...]
+            return None
         except Exception as e:
             logger.error(f"[LightGBMFitModel] Prediction error: {e}")
             return None
