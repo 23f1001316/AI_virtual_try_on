@@ -152,6 +152,7 @@ class ReturnGuardService:
 
         return signals, summary
 
+    def evaluate_return_risk(self, input_data: ReturnGuardInput) -> ReturnGuardOutput:
         ft_out = input_data.fittwin_output
         prod = input_data.product_info
         reviews = input_data.reviews_data or []
