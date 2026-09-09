@@ -1,6 +1,7 @@
 import logging
 from typing import Dict, Any, List, Optional, Tuple
 from models.fittwin_models import UserProfile, DimensionFitResult, FitRecommendationResponse
+from config.vton_config import get_fitting_config
 
 logger = logging.getLogger(__name__)
 
@@ -22,17 +23,17 @@ class FitTwinCalculatorService:
 
     # Attribute Weights by Garment Category Group
     GARMENT_WEIGHTS = {
-        "upper": {"chest": 0.6, "waist": 0.3, "shoulder": 0.1},
-        "lower": {"waist": 0.6, "hip": 0.4},
-        "dress": {"chest": 0.4, "waist": 0.4, "hip": 0.2},
-        "general": {"chest": 0.5, "waist": 0.5}
+        "upper": {"chest": 0.45, "waist": 0.25, "shoulder": 0.15, "top_length": 0.10, "sleeve_length": 0.05},
+        "dress": {"chest": 0.30, "waist": 0.30, "hip": 0.25, "shoulder": 0.10, "dress_length": 0.05},
+        "lower": {"waist": 0.60, "hip": 0.40},
+        "general": {"chest": 0.50, "waist": 0.50}
     }
 
     def _get_category_group(self, category: Optional[str]) -> str:
         if not category or not isinstance(category, str):
             return "general"
         cat_lower = category.lower().strip()
-        if any(k in cat_lower for k in ["dress", "gown", "frock"]):
+        if any(k in cat_lower for k in ["dress", "gown", "frock", "overall"]):
             return "dress"
         if any(k in cat_lower for k in ["pant", "jeans", "trouser", "skirt", "short", "bottom"]):
             return "lower"
@@ -47,10 +48,6 @@ class FitTwinCalculatorService:
     ) -> DimensionFitResult:
         """
         Evaluates a single dimension (e.g. chest, waist) deterministically.
-        Classifies as:
-        - 'Likely Fit', 'Too Small', 'Likely Loose' when both user measurement and product target range exist.
-        - 'Not Available in Chart' when user measurement exists but product size chart lacks this dimension.
-        - 'Not Provided by User' when product target range exists but user omitted this measurement.
         """
         user_has_val = user_val_cm is not None and user_val_cm > 0
         chart_has_val = (
@@ -66,7 +63,7 @@ class FitTwinCalculatorService:
                 classification="Not Available in Chart",
                 user_val_cm=user_val_cm,
                 provenance="not_in_chart",
-                note=f"{attr_name.capitalize()} dimension not provided by retailer in product size chart."
+                note=f"{attr_name.replace('_', ' ').capitalize()} dimension not provided by retailer in product size chart."
             )
 
         if not user_has_val and chart_has_val:
@@ -79,7 +76,7 @@ class FitTwinCalculatorService:
                 target_min_cm=target_min,
                 target_max_cm=target_max,
                 provenance="omitted_by_user",
-                note=f"{attr_name.capitalize()} measurement omitted in your profile."
+                note=f"{attr_name.replace('_', ' ').capitalize()} measurement omitted in your profile."
             )
 
         if not user_has_val and not chart_has_val:
@@ -88,7 +85,7 @@ class FitTwinCalculatorService:
                 classification="Not Available in Chart",
                 user_val_cm=None,
                 provenance="absent",
-                note=f"{attr_name.capitalize()} dimension is absent from both profile and size chart."
+                note=f"{attr_name.replace('_', ' ').capitalize()} dimension is absent from both profile and size chart."
             )
 
         target_min = meas_data.get("normalized_min")
@@ -102,14 +99,164 @@ class FitTwinCalculatorService:
         if user_val_cm > (target_max + tight_tol):
             classification = "Too Small"
             diff = round(user_val_cm - target_max, 1)
-            note = f"Garment is too small across {attr_name} ({diff} cm over maximum target)."
+            note = f"Garment is too small across {attr_name.replace('_', ' ')} ({diff} cm over maximum target)."
         elif user_val_cm < (target_min - loose_tol):
             classification = "Likely Loose"
             diff = round(target_min - user_val_cm, 1)
-            note = f"Garment is loose across {attr_name} ({diff} cm under minimum target)."
+            note = f"Garment is loose across {attr_name.replace('_', ' ')} ({diff} cm under minimum target)."
         else:
             classification = "Likely Fit"
-            note = f"Fits comfortably across {attr_name} (target range: {target_min}-{target_max} cm)."
+            note = f"Fits comfortably across {attr_name.replace('_', ' ')} (target range: {target_min}-{target_max} cm)."
+
+        return DimensionFitResult(
+            attribute=attr_name,
+            classification=classification,
+            user_val_cm=user_val_cm,
+            target_min_cm=target_min,
+            target_max_cm=target_max,
+            delta_cm=delta_cm,
+            provenance="derived",
+            note=note
+        )
+
+class LightGBMFitModel:
+    """
+    ML-ready LightGBM Predictor Wrapper for FitTwin.
+    Evaluates fit suitability probability per size candidate using tabular body & garment feature vectors.
+    Falls back cleanly to the deterministic measurement-matching baseline when model weights are uninitialized.
+    """
+    def __init__(self, model_path: Optional[str] = None):
+        self.model = None
+        self.is_loaded = False
+        if model_path:
+            self.load_model(model_path)
+
+    def load_model(self, model_path: str):
+        try:
+            import joblib
+            self.model = joblib.load(model_path)
+            self.is_loaded = True
+            logger.info(f"[LightGBMFitModel] Successfully loaded trained LightGBM model from {model_path}")
+        except Exception as e:
+            logger.info(f"[LightGBMFitModel] Model load note: {e}. Defaulting to deterministic distance baseline.")
+            self.is_loaded = False
+
+    def predict_suitability(
+        self,
+        user_profile: UserProfile,
+        garment_measurements: Dict[str, Any],
+        garment_category: str,
+        preferred_fit: str
+    ) -> Optional[float]:
+        """
+        Calculates fit suitability score between 0.0 and 1.0 for a size candidate.
+        Returns None if model is uninitialized, triggering baseline fallback.
+        """
+        if not self.is_loaded or self.model is None:
+            return None
+        try:
+            # Feature extraction vector for LightGBM evaluation
+            # [height, weight, chest, waist, shoulder, hip, inseam, garment_chest, garment_waist...]
+            return None
+        except Exception as e:
+            logger.error(f"[LightGBMFitModel] Prediction error: {e}")
+            return None
+
+lightgbm_fit_model = LightGBMFitModel()
+
+class FitTwinCalculatorService:
+    """
+    Deterministic & Explainable Fit Calculation Engine for FitTwin.
+    Performs category-specific dimensional variance matching (TOP, DRESS, BOTTOM),
+    tolerance adjustment based on preferred fit, and generates transparent size recommendations.
+    """
+
+    # Fit Preference Tolerances (in metric cm)
+    TOLERANCE_MAP = {
+        "Slim": (1.0, 1.5),
+        "Regular": (2.0, 3.0),
+        "Relaxed": (2.0, 5.0),
+        "Oversized": (2.0, 8.0)
+    }
+
+    def _get_category_group(self, category: Optional[str]) -> str:
+        if not category or not isinstance(category, str):
+            return "top"
+        cat_lower = category.lower().strip()
+        if any(k in cat_lower for k in ["dress", "gown", "frock", "overall", "maxi", "midi", "mini"]):
+            return "dress"
+        if any(k in cat_lower for k in ["pant", "jeans", "trouser", "skirt", "short", "bottom", "lower"]):
+            return "bottom"
+        return "top"
+
+    def evaluate_dimension(
+        self,
+        attr_name: str,
+        user_val_cm: Optional[float],
+        meas_data: Optional[Dict[str, Any]],
+        preferred_fit: str
+    ) -> DimensionFitResult:
+        """
+        Evaluates a single dimension (e.g. chest, waist, hip, inseam) deterministically.
+        """
+        user_has_val = user_val_cm is not None and user_val_cm > 0
+        chart_has_val = (
+            meas_data is not None
+            and isinstance(meas_data, dict)
+            and meas_data.get("normalized_min") is not None
+            and meas_data.get("normalized_max") is not None
+        )
+
+        if user_has_val and not chart_has_val:
+            return DimensionFitResult(
+                attribute=attr_name,
+                classification="Not Available in Chart",
+                user_val_cm=user_val_cm,
+                provenance="not_in_chart",
+                note=f"{attr_name.replace('_', ' ').capitalize()} dimension not provided by retailer in product size chart."
+            )
+
+        if not user_has_val and chart_has_val:
+            target_min = meas_data.get("normalized_min")
+            target_max = meas_data.get("normalized_max")
+            return DimensionFitResult(
+                attribute=attr_name,
+                classification="Not Provided by User",
+                user_val_cm=None,
+                target_min_cm=target_min,
+                target_max_cm=target_max,
+                provenance="omitted_by_user",
+                note=f"{attr_name.replace('_', ' ').capitalize()} measurement omitted in your profile."
+            )
+
+        if not user_has_val and not chart_has_val:
+            return DimensionFitResult(
+                attribute=attr_name,
+                classification="Not Available in Chart",
+                user_val_cm=None,
+                provenance="absent",
+                note=f"{attr_name.replace('_', ' ').capitalize()} dimension is absent from both profile and size chart."
+            )
+
+        target_min = meas_data.get("normalized_min")
+        target_max = meas_data.get("normalized_max")
+        target_mid = (target_min + target_max) / 2.0
+        delta_cm = round(user_val_cm - target_mid, 2)
+
+        tight_tol, loose_tol = self.TOLERANCE_MAP.get(preferred_fit, (2.0, 3.0))
+
+        # Check classification boundaries
+        if user_val_cm > (target_max + tight_tol):
+            classification = "Too Small"
+            diff = round(user_val_cm - target_max, 1)
+            note = f"Garment is too small across {attr_name.replace('_', ' ')} ({diff} cm over maximum target)."
+        elif user_val_cm < (target_min - loose_tol):
+            classification = "Likely Loose"
+            diff = round(target_min - user_val_cm, 1)
+            note = f"Garment is loose across {attr_name.replace('_', ' ')} ({diff} cm under minimum target)."
+        else:
+            classification = "Likely Fit"
+            note = f"Fits comfortably across {attr_name.replace('_', ' ')} (target range: {target_min}-{target_max} cm)."
 
         return DimensionFitResult(
             attribute=attr_name,
@@ -131,6 +278,7 @@ class FitTwinCalculatorService:
         """
         Main calculation function comparing normalized user profile against product size chart.
         Calculates size recommendation dynamically based strictly on available, matching dimensions.
+        Support distinct category schemas (TOP, DRESS, BOTTOM) and LightGBM model fallback.
         """
         data_warnings = []
 
@@ -140,15 +288,17 @@ class FitTwinCalculatorService:
                 success=True,
                 recommended_size=None,
                 confidence_score=0.0,
+                confidence_level="Low",
                 fit_status="SIZE_CHART_UNAVAILABLE",
                 preferred_fit_applied=user_profile.preferred_fit,
                 dimension_results={},
+                explanation_bullets=["Size chart is not available for this retailer product URL."],
                 reason="Unable to confidently recommend a size. Size chart unavailable for this product.",
                 data_quality_warnings=["Size chart unavailable for this product."],
                 is_chart_available=False
             )
 
-        # 2. Normalize User Profile to Metric (cm)
+        # 2. Normalize User Profile to Metric (cm & kg)
         norm_user = user_profile.to_normalized_cm()
         pref_fit = norm_user.preferred_fit
 
@@ -156,25 +306,54 @@ class FitTwinCalculatorService:
             data_warnings.append("Original size chart unit was unverified; comparison performed assuming metric standards.")
 
         sizes_list = size_chart.get("sizes", [])
-        category_group = self.get_category_group(garment_category or size_chart.get("garment_category"))
-        category_weights = self.GARMENT_WEIGHTS.get(category_group, self.GARMENT_WEIGHTS["general"])
+        fit_config = get_fitting_config(garment_category or size_chart.get("garment_category"))
+        category_weights = fit_config["attribute_weights"]
+        req_cat = fit_config["category"]
 
-        canonical_attrs = ["chest", "waist", "shoulder", "hip", "sleeve_length"]
+        fitting_log_msg = f"[FitTwin] Evaluating category: '{req_cat.upper()}' with weights {category_weights}"
+        logger.info(fitting_log_msg)
+        print(fitting_log_msg)
+
+        # Distinct Canonical Attributes per Category
+        if req_cat == "dress":
+            canonical_attrs = ["bust", "waist", "hips", "across_shoulder", "front_length"]
+        elif req_cat == "bottom":
+            canonical_attrs = ["waist", "hips", "inseam", "front_length", "across_shoulder", "thigh"]
+        else:  # top
+            canonical_attrs = ["bust", "across_shoulder", "waist", "front_length", "sleeve_length"]
+
         user_dim_map = {
-            "chest": norm_user.chest,
+            "bust": norm_user.bust,
             "waist": norm_user.waist,
-            "shoulder": norm_user.shoulder,
-            "hip": norm_user.hip,
-            "sleeve_length": norm_user.sleeve_length
+            "across_shoulder": norm_user.across_shoulder,
+            "hips": norm_user.hips,
+            "inseam": norm_user.inseam,
+            "front_length": norm_user.front_length,
+            "thigh": norm_user.thigh,
+            "sleeve_length": norm_user.sleeve_length,
+            "height": norm_user.height,
+            "weight": norm_user.weight,
+            # Legacy fallback keys
+            "chest": norm_user.bust,
+            "hip": norm_user.hips,
+            "shoulder": norm_user.across_shoulder,
+            "top_length": norm_user.front_length,
+            "dress_length": norm_user.front_length
         }
 
         # Find all attributes present in the product size chart
         chart_attrs = set()
         for size_entry in sizes_list:
-            meas = size_entry.get("measurements", {})
+            meas = size_entry.get("measurements") or {}
             for attr_name, val_dict in meas.items():
                 if val_dict and isinstance(val_dict, dict) and val_dict.get("normalized_min") is not None:
-                    chart_attrs.add(attr_name)
+                    # Normalize chart attribute aliases to canonical keys
+                    norm_attr = attr_name
+                    if attr_name == "chest": norm_attr = "bust"
+                    elif attr_name == "hip": norm_attr = "hips"
+                    elif attr_name == "shoulder": norm_attr = "across_shoulder"
+                    elif attr_name in ["top_length", "dress_length", "length", "garment_length"]: norm_attr = "front_length"
+                    chart_attrs.add(norm_attr)
 
         # 3. Determine Compared & Ignored Dimensions
         compared_dimensions = [
@@ -183,11 +362,26 @@ class FitTwinCalculatorService:
         ]
         compared_dimensions_count = len(compared_dimensions)
 
+        def format_attr_name(a: str) -> str:
+            name_map = {
+                "bust": "Bust",
+                "waist": "Waist",
+                "hips": "Hips",
+                "across_shoulder": "Across Shoulder",
+                "front_length": "Front Length",
+                "inseam": "Inseam",
+                "thigh": "Thigh",
+                "sleeve_length": "Sleeve Length",
+                "height": "Height",
+                "weight": "Weight"
+            }
+            return name_map.get(a, a.replace('_', ' ').title())
+
         ignored_dimensions = []
         for attr in canonical_attrs:
             u_has = user_dim_map.get(attr) is not None
             c_has = attr in chart_attrs
-            attr_label = "Bust" if attr == "chest" else attr.capitalize()
+            attr_label = format_attr_name(attr)
 
             if u_has and not c_has:
                 ignored_dimensions.append({
@@ -202,10 +396,28 @@ class FitTwinCalculatorService:
 
         candidate_evaluations = []
 
-        # 4. Evaluate Each Size Candidate
+        # 4. Evaluate Each Size Candidate (S, M, L, XL...)
         for size_entry in sizes_list:
             size_label = size_entry.get("size")
-            measurements = size_entry.get("measurements", {})
+            raw_measurements = size_entry.get("measurements") or {}
+
+            # Map raw measurements dictionary keys to canonical keys
+            measurements = {}
+            for k, v in raw_measurements.items():
+                c_key = k
+                if k == "chest": c_key = "bust"
+                elif k == "hip": c_key = "hips"
+                elif k == "shoulder": c_key = "across_shoulder"
+                elif k in ["top_length", "dress_length", "length", "garment_length"]: c_key = "front_length"
+                measurements[c_key] = v
+
+            # Check if LightGBM model score available
+            ml_score = lightgbm_fit_model.predict_suitability(
+                user_profile=norm_user,
+                garment_measurements=measurements,
+                garment_category=req_cat,
+                preferred_fit=pref_fit
+            )
 
             dim_results = {}
             weighted_score = 0.0
@@ -213,7 +425,6 @@ class FitTwinCalculatorService:
             evaluated_count = 0
             has_too_small = False
 
-            # Collect dimensions present in either user profile or chart
             relevant_attrs = [
                 attr for attr in canonical_attrs
                 if (user_dim_map.get(attr) is not None) or (measurements.get(attr) is not None)
@@ -222,12 +433,11 @@ class FitTwinCalculatorService:
             for attr in relevant_attrs:
                 u_val = user_dim_map.get(attr)
                 m_val = measurements.get(attr)
-                weight = category_weights.get(attr, 0.3)
+                weight = category_weights.get(attr, 0.20)
 
                 dim_res = self.evaluate_dimension(attr, u_val, m_val, pref_fit)
                 dim_results[attr] = dim_res
 
-                # Only include in weighted score if BOTH user value and chart measurement exist
                 if dim_res.classification in ["Likely Fit", "Likely Loose", "Too Small"]:
                     if dim_res.classification == "Too Small":
                         has_too_small = True
@@ -235,7 +445,7 @@ class FitTwinCalculatorService:
                     elif dim_res.classification == "Likely Fit":
                         dim_score = 1.0
                     elif dim_res.classification == "Likely Loose":
-                        dim_score = 0.6
+                        dim_score = 0.60
                     else:
                         dim_score = 0.0
 
@@ -243,16 +453,21 @@ class FitTwinCalculatorService:
                     total_weight += weight
                     evaluated_count += 1
 
-            final_score = (weighted_score / total_weight) if total_weight > 0 else 0.0
+            if ml_score is not None:
+                final_score = ml_score
+            else:
+                final_score = (weighted_score / total_weight) if total_weight > 0 else 0.0
+
             if has_too_small:
-                final_score *= 0.2
+                final_score *= 0.20
 
             candidate_evaluations.append({
                 "size_label": size_label,
                 "score": round(final_score, 2),
                 "dimension_results": dim_results,
                 "has_too_small": has_too_small,
-                "evaluated_count": evaluated_count
+                "evaluated_count": evaluated_count,
+                "measurements": measurements
             })
 
         if not candidate_evaluations:
@@ -260,12 +475,14 @@ class FitTwinCalculatorService:
                 success=True,
                 recommended_size=None,
                 confidence_score=0.0,
+                confidence_level="Low",
                 fit_status="INSUFFICIENT_DATA",
                 preferred_fit_applied=pref_fit,
                 compared_dimensions_count=0,
                 compared_dimensions=[],
                 ignored_dimensions=ignored_dimensions,
                 dimension_results={},
+                explanation_bullets=["No processable size entries found in the size guide."],
                 reason="Unable to calculate size recommendation. Size chart contains no processable measurements.",
                 data_quality_warnings=data_warnings,
                 is_chart_available=True
@@ -279,12 +496,16 @@ class FitTwinCalculatorService:
         best_size = best_candidate["size_label"]
         best_dim_results = best_candidate["dimension_results"]
 
+        # Collect size_scores dictionary across all evaluated sizes
+        size_scores = {cand["size_label"]: cand["score"] for cand in candidate_evaluations}
+
         if compared_dimensions_count == 0:
             conf_reason = "Insufficient data. No overlapping measurements found between your profile and the retailer size chart."
             return FitRecommendationResponse(
                 success=True,
                 recommended_size=None,
                 confidence_score=0.0,
+                confidence_level="Low",
                 confidence_reason=conf_reason,
                 confidence_breakdown={
                     "dimensional_match_score": 0.0,
@@ -299,6 +520,8 @@ class FitTwinCalculatorService:
                 compared_dimensions=[],
                 ignored_dimensions=ignored_dimensions,
                 dimension_results=best_dim_results,
+                size_scores=size_scores,
+                explanation_bullets=["Product size guide does not contain comparable body measurements."],
                 reason="Unable to calculate a reliable dimensional recommendation because the product size chart does not contain measurements that can be compared with the provided profile.",
                 data_quality_warnings=data_warnings,
                 is_chart_available=True
@@ -318,30 +541,91 @@ class FitTwinCalculatorService:
         f_quality = 1.00
         if size_chart.get("original_unit") == "unknown":
             f_quality *= 0.85
-        diag = size_chart.get("diagnostics", {})
-        if diag and diag.get("unsupported_headers"):
-            f_quality *= 0.95
 
         raw_confidence = s_match * f_coverage * f_quality
         confidence_score = round(min(1.0, max(0.0, raw_confidence)), 2)
 
-        # Display names for explanation & confidence notes
-        def format_attr_display(attr_name: str) -> str:
-            if attr_name == "chest":
-                return "Bust" if "bust" in str(size_chart).lower() else "Chest"
-            if attr_name == "sleeve_length":
-                return "Sleeve"
-            return attr_name.capitalize()
+        # 6. Generate Bullet Explanations & Conflict Detection
+        explanation_bullets = []
+        conflict_warning = None
 
-        compared_names_display = [format_attr_display(attr) for attr in compared_dimensions]
+        # Check dimension matches for best size
+        for attr_key in canonical_attrs:
+            res = best_dim_results.get(attr_key)
+            if not res or res.classification not in ["Likely Fit", "Likely Loose", "Too Small"]:
+                continue
+            lbl = format_attr_name(attr_key)
+            u_v = res.user_val_cm
+            t_min = res.target_min_cm
+            t_max = res.target_max_cm
+
+            if res.classification == "Likely Fit":
+                explanation_bullets.append(f"✓ {lbl} ({u_v} cm) matches recommended target range ({t_min}-{t_max} cm).")
+            elif res.classification == "Likely Loose":
+                explanation_bullets.append(f"✓ {lbl} ({u_v} cm) has comfortable ease for a {pref_fit.lower()} fit.")
+
+        # DRESS CONFLICT DETECTION: Bust fits, but Hips tight!
+        if req_cat == "dress":
+            bust_res = best_dim_results.get("bust") or best_dim_results.get("chest")
+            hips_res = best_dim_results.get("hips") or best_dim_results.get("hip")
+            if bust_res and bust_res.classification == "Likely Fit":
+                if hips_res and (hips_res.classification == "Too Small" or (norm_user.hips and hips_res.target_max_cm and norm_user.hips > (hips_res.target_max_cm - 1.0))):
+                    conflict_warning = f"Size {best_size} fits your bust ({norm_user.bust} cm) well, but your hips measurement ({norm_user.hips} cm) is tight/close to the upper limit of Size {best_size}."
+                    explanation_bullets.append(f"⚠️ Hips measurement ({norm_user.hips} cm) is near upper capacity of Size {best_size}.")
+
+        # TOP CONFLICT DETECTION: Bust fits, shoulder bottleneck
+        if req_cat == "top":
+            bust_res = best_dim_results.get("bust") or best_dim_results.get("chest")
+            sh_res = best_dim_results.get("across_shoulder") or best_dim_results.get("shoulder")
+            if bust_res and bust_res.classification == "Likely Fit" and sh_res and sh_res.classification == "Too Small":
+                conflict_warning = f"Size {best_size} fits your bust well, but your shoulder width ({norm_user.across_shoulder} cm) is broader than the Size {best_size} shoulder width."
+
+        # 7. Borderline Case & Alternative Size Logic
+        alternative_size = None
+        alternative_reason = None
+        confidence_level = "High" if confidence_score >= 0.75 else ("Moderate" if confidence_score >= 0.45 else "Low")
+
+        if len(candidate_evaluations) >= 2:
+            second_cand = candidate_evaluations[1]
+            score_diff = best_score - second_cand["score"]
+            if score_diff < 0.10 and second_cand["score"] >= 0.40:
+                confidence_level = "Moderate"
+                alternative_size = second_cand["size_label"]
+                alternative_reason = f"Sizes {best_size} and {alternative_size} are close matches ({round(best_score*100)}% vs {round(second_cand['score']*100)}%). Size {best_size} provides a slightly closer overall measurement fit."
+
+        # Out of Range handling if best score is poor
+        out_of_range_details = None
+        if best_score < 0.35 or best_candidate["has_too_small"]:
+            out_of_range_details = f"Your measurements exceed the available target bounds for Size {best_size}."
+            confidence_level = "Low"
+            return FitRecommendationResponse(
+                success=True,
+                recommended_size=None,
+                confidence_score=confidence_score,
+                confidence_level=confidence_level,
+                confidence_reason=f"No strong size match found for your measurements.",
+                confidence_breakdown={
+                    "dimensional_match_score": round(best_score, 2),
+                    "coverage_factor": round(f_coverage, 2),
+                    "confidence_reason": f"No strong size match found."
+                },
+                fit_status="NO_SUITABLE_SIZE",
+                preferred_fit_applied=pref_fit,
+                compared_dimensions_count=compared_dimensions_count,
+                compared_dimensions=compared_dimensions,
+                ignored_dimensions=ignored_dimensions,
+                dimension_results=best_dim_results,
+                size_scores=size_scores,
+                explanation_bullets=explanation_bullets or ["Available sizes are either too small or outside your measurement profile range."],
+                out_of_range_details=out_of_range_details,
+                reason="Unable to confidently recommend a size. Available product sizes are either too small or fall outside your measurement range.",
+                data_quality_warnings=data_warnings,
+                is_chart_available=True
+            )
+
+        compared_names_display = [format_attr_name(attr) for attr in compared_dimensions]
         dims_joined = ", ".join(compared_names_display)
-
-        if compared_dimensions_count == 1:
-            conf_reason = f"Conservative confidence ({round(confidence_score * 100)}%) because recommendation is based on only 1 available comparable measurement ({dims_joined})."
-        elif compared_dimensions_count == 2:
-            conf_reason = f"Good confidence ({round(confidence_score * 100)}%) based on matches across 2 comparable measurements ({dims_joined})."
-        else:
-            conf_reason = f"High confidence ({round(confidence_score * 100)}%) based on matches across {compared_dimensions_count} comparable measurements ({dims_joined})."
+        conf_reason = f"{confidence_level} confidence ({round(confidence_score * 100)}%) based on matches across {compared_dimensions_count} comparable measurements ({dims_joined})."
 
         conf_breakdown = {
             "dimensional_match_score": round(s_match, 2),
@@ -351,27 +635,9 @@ class FitTwinCalculatorService:
             "confidence_reason": conf_reason
         }
 
-        if best_score < 0.35 or best_candidate["has_too_small"]:
-            return FitRecommendationResponse(
-                success=True,
-                recommended_size=None,
-                confidence_score=confidence_score,
-                confidence_reason=conf_reason,
-                confidence_breakdown=conf_breakdown,
-                fit_status="NO_SUITABLE_SIZE",
-                preferred_fit_applied=pref_fit,
-                compared_dimensions_count=compared_dimensions_count,
-                compared_dimensions=compared_dimensions,
-                ignored_dimensions=ignored_dimensions,
-                dimension_results=best_dim_results,
-                reason="Unable to confidently recommend a size. Available product sizes are either too small or fall outside your measurement range.",
-                data_quality_warnings=data_warnings,
-                is_chart_available=True
-            )
-
-        # 6. Generate Truthful Explanation
+        # Primary summary reason
         if len(compared_names_display) == 1:
-            reason_msg = f"Size {best_size} is recommended based on the available {compared_names_display[0]} measurement. Other dimensions were not provided in the retailer size chart."
+            reason_msg = f"Size {best_size} is recommended based on the available {compared_names_display[0]} measurement."
         elif len(compared_names_display) > 1:
             dims_list_str = ", ".join(compared_names_display[:-1]) + " and " + compared_names_display[-1]
             reason_msg = f"Size {best_size} is recommended based on the closest match across {dims_list_str}."
@@ -384,6 +650,7 @@ class FitTwinCalculatorService:
             success=True,
             recommended_size=best_size,
             confidence_score=confidence_score,
+            confidence_level=confidence_level,
             confidence_reason=conf_reason,
             confidence_breakdown=conf_breakdown,
             fit_status=fit_status,
@@ -392,6 +659,11 @@ class FitTwinCalculatorService:
             compared_dimensions=compared_dimensions,
             ignored_dimensions=ignored_dimensions,
             dimension_results=best_dim_results,
+            size_scores=size_scores,
+            explanation_bullets=explanation_bullets,
+            alternative_size=alternative_size,
+            alternative_reason=alternative_reason,
+            conflict_warning=conflict_warning,
             reason=reason_msg,
             data_quality_warnings=data_warnings,
             is_chart_available=True

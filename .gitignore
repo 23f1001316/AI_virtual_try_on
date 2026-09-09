@@ -17,5 +17,6 @@ backend/processed_garments/*
 backend/processed_persons/*
 backend/generated_tryons/*
 backend/temp_uploads/*
+backend/debug/*
 scratch/*
 !.gitignore

@@ -152,14 +152,6 @@ class ReturnGuardService:
 
         return signals, summary
 
-    def evaluate_return_risk(self, input_data: ReturnGuardInput) -> ReturnGuardOutput:
-        """
-        Calculates return risk deterministically combining 4 independent evidence signals:
-        1. FitTwin evidence (W_fit = 0.40)
-        2. Review signals evidence (W_review = 0.30)
-        3. Preference mismatch evidence (W_pref = 0.15)
-        4. Product & data completeness risk (W_product = 0.15)
-        """
         ft_out = input_data.fittwin_output
         prod = input_data.product_info
         reviews = input_data.reviews_data or []
@@ -171,9 +163,10 @@ class ReturnGuardService:
         ft_chart_avail = _get_attr(ft_out, "is_chart_available", False)
         ft_status = _get_attr(ft_out, "fit_status", "")
         comp_count = _get_attr(ft_out, "compared_dimensions_count", 0)
+        rec_size = _get_attr(ft_out, "recommended_size", None)
 
-        has_ft = bool(ft_out and (ft_chart_avail or bool(ft_status) or comp_count > 0))
-        has_prod = bool(prod and prod.product_name)
+        has_ft = bool(ft_out and (ft_chart_avail or bool(ft_status) or comp_count > 0 or rec_size is not None))
+        has_prod = bool(prod and _get_attr(prod, "product_name", None))
         has_rev = len(reviews) > 0
 
         coverage = ReturnGuardDataCoverage(
@@ -194,20 +187,20 @@ class ReturnGuardService:
         # =============================================================
         r_fit = 0.50  # Neutral fallback if no FitTwin data
         if has_ft and ft_out:
-            rec_size = _get_attr(ft_out, "recommended_size", None) or "M"
+            rec_size_display = rec_size or "M"
             if ft_status == "OPTIMAL_FIT":
                 if comp_count >= 2:
                     r_fit = 0.05
-                    reasons.append(f"FitTwin confirmed Optimal match for Size {rec_size} across {comp_count} comparable measurements")
-                    positive_signals.append(f"Body measurements match target ranges for Size {rec_size}")
+                    reasons.append(f"FitTwin confirmed Optimal match for Size {rec_size_display} across {comp_count} comparable measurements")
+                    positive_signals.append(f"Body measurements match target ranges for Size {rec_size_display}")
                 else:
                     r_fit = 0.20
-                    reasons.append(f"FitTwin match is Optimal for Size {rec_size} based on 1 available measurement")
-                    positive_signals.append(f"Bust/Chest measurement is safely within target range for Size {rec_size}")
+                    reasons.append(f"FitTwin match is Optimal for Size {rec_size_display} based on 1 available measurement")
+                    positive_signals.append(f"Bust/Chest measurement is safely within target range for Size {rec_size_display}")
             elif ft_status == "ACCEPTABLE_FIT":
                 r_fit = 0.25
-                reasons.append(f"FitTwin match is Acceptable for Size {rec_size}")
-                positive_signals.append(f"Measurements fall within acceptable target bounds for Size {rec_size}")
+                reasons.append(f"FitTwin match is Acceptable for Size {rec_size_display}")
+                positive_signals.append(f"Measurements fall within acceptable target bounds for Size {rec_size_display}")
             elif ft_status == "NO_SUITABLE_SIZE":
                 r_fit = 0.90
                 reasons.append("FitTwin indicates available sizes are either too small or out of user measurement range")
@@ -265,8 +258,8 @@ class ReturnGuardService:
         # SIGNAL 3: PREFERENCE MISMATCH EVIDENCE (Weight = 0.15)
         # =============================================================
         r_pref = 0.10
-        user_pfit = user_pref.preferred_fit if user_pref else "Regular"
-        applied_fit = ft_out.preferred_fit_applied if ft_out else "Regular"
+        user_pfit = _get_attr(user_pref, "preferred_fit", "Regular") if user_pref else "Regular"
+        applied_fit = _get_attr(ft_out, "preferred_fit_applied", "Regular") if ft_out else "Regular"
 
         if user_pfit == applied_fit:
             r_pref = 0.00
@@ -288,17 +281,19 @@ class ReturnGuardService:
         # =============================================================
         r_product = 0.10
         if prod:
-            if prod.material:
-                mat_lower = prod.material.lower()
+            prod_mat = _get_attr(prod, "material", None)
+            if prod_mat:
+                mat_lower = str(prod_mat).lower()
                 if any(m in mat_lower for m in ["100% cotton", "cotton", "linen", "wool"]) and rev_summary.shrinkage_mention_count > 0:
                     r_product += 0.25
-                    risk_signals.append(f"Fabric material '{prod.material}' is known to shrink after washing")
+                    risk_signals.append(f"Fabric material '{prod_mat}' is known to shrink after washing")
 
-            if prod.available_sizes and len(prod.available_sizes) <= 1:
+            prod_sizes = _get_attr(prod, "available_sizes", [])
+            if prod_sizes and len(prod_sizes) <= 1:
                 r_product += 0.20
                 risk_signals.append("Limited size availability in stock")
 
-        if not has_ft or (ft_out and not ft_out.is_chart_available):
+        if not has_ft or (ft_out and not _get_attr(ft_out, "is_chart_available", False)):
             r_product += 0.30
             risk_signals.append("Incomplete size chart metadata from retailer")
 
@@ -317,11 +312,12 @@ class ReturnGuardService:
 
         if risk_score < 0.28:
             risk_level = "LOW"
-            rec_size_str = f"Size {ft_out.recommended_size}" if (ft_out and ft_out.recommended_size) else "selection"
+            rec_size_val = _get_attr(ft_out, "recommended_size", None) if ft_out else None
+            rec_size_str = f"Size {rec_size_val}" if rec_size_val else "selection"
             recommended_action = f"Low return risk. {rec_size_str} provides a close dimensional match with consistent sizing feedback."
         elif risk_score < 0.60:
             risk_level = "MEDIUM"
-            if ft_out and ft_out.fit_status == "INSUFFICIENT_DATA":
+            if ft_out and _get_attr(ft_out, "fit_status", "") == "INSUFFICIENT_DATA":
                 recommended_action = "Medium return risk. Sizing evidence is insufficient as the retailer size chart does not contain comparable body measurements."
             elif risk_signals:
                 lead_risk = risk_signals[0].lower()
@@ -330,7 +326,7 @@ class ReturnGuardService:
                 recommended_action = "Medium return risk. Consider fit preferences and size chart ranges carefully before purchasing."
         else:
             risk_level = "HIGH"
-            if ft_out and ft_out.fit_status == "INSUFFICIENT_DATA":
+            if ft_out and _get_attr(ft_out, "fit_status", "") == "INSUFFICIENT_DATA":
                 recommended_action = "High return risk. Sizing evidence is insufficient as the retailer size chart does not contain comparable body measurements."
             elif risk_signals:
                 recommended_action = f"High return risk. Risk is elevated because {risk_signals[0].lower()}."
@@ -338,7 +334,11 @@ class ReturnGuardService:
                 recommended_action = "High return risk detected — review size chart ranges or select a larger size."
 
         # Overall Confidence Assessment
-        base_conf = ft_out.confidence_score if (has_ft and ft_out) else 0.50
+        ft_conf_score = _get_attr(ft_out, "confidence_score", None)
+        if ft_conf_score is None:
+            ft_conf_score = _get_attr(ft_out, "confidence", 0.50)
+        base_conf = ft_conf_score if (has_ft and ft_out) else 0.50
+
         if rev_summary.review_coverage == "sufficient":
             base_conf += 0.10
         elif rev_summary.review_coverage == "none":

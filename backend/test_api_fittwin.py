@@ -73,10 +73,9 @@ class TestFitTwinAPIIntegration(unittest.TestCase):
         print("[PASS] Test 2: Missing size chart handling verified.")
 
     def test_3_missing_user_profile_fields(self):
-        """Test 3: Missing required user profile measurements raises validation error."""
+        """Test 3: Completely missing user profile measurements raises validation error."""
         with self.assertRaises(ValueError):
-            # Missing waist
-            UserProfile(height=175.0, chest=96.0, waist=None)
+            UserProfile(height=None, chest=None, waist=None)
         print("[PASS] Test 3: Missing required profile measurement raises validation error.")
 
     def test_4_invalid_measurements(self):
@@ -104,7 +103,7 @@ class TestFitTwinAPIIntegration(unittest.TestCase):
         self.assertTrue(res.success)
         self.assertEqual(res.recommended_size, "M")
         self.assertIn("chest", res.dimension_results)
-        self.assertEqual(res.dimension_results["waist"].classification, "Unknown")
+        self.assertEqual(res.dimension_results["waist"].classification, "Not Available in Chart")
         print("[PASS] Test 5: Incomplete size chart evaluated on available dimensions.")
 
 if __name__ == "__main__":

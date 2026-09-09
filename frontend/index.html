@@ -27,6 +27,25 @@
 
         <main class="tryon-card">
             <form id="tryon-form" novalidate>
+                <!-- Clothing Category Selector Section (Official Dropdown Menu) -->
+                <div class="form-group category-dropdown-group">
+                    <label for="garment-category-select">
+                        <i class="fa-solid fa-layer-group"></i> Select Clothing Category <span class="req-star" style="color: #ef4444;">*</span>
+                    </label>
+                    <select id="garment-category-select" class="category-select-dropdown" required>
+                        <option value="" disabled selected>-- Select category --</option>
+                        <option value="top">Top / T-Shirt</option>
+                        <option value="dress">Dress</option>
+                        <option value="bottom">Bottom / Pants / Skirt</option>
+                    </select>
+                    <span class="error-text" id="category-error" style="display: none;">Please select a clothing category.</span>
+                    
+                    <div class="category-status-banner" id="category-status-banner" style="display: none;">
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span id="category-status-text">Active Category: <strong>Top / T-Shirt</strong></span>
+                    </div>
+                </div>
+
                 <!-- Product URL Section with Extract Button -->
                 <div class="form-group">
                     <label for="product-url">
@@ -52,7 +71,7 @@
                     <label>
                         <i class="fa-solid fa-image"></i> Upload your photo
                     </label>
-                    <p class="upload-guidance-text"><i class="fa-solid fa-circle-info"></i> For best results: upload a clear, front-facing photo with your upper body and arms visible. Only one person should be in the image.</p>
+                    <p class="upload-guidance-text" id="upload-guidance-text"><i class="fa-solid fa-circle-info"></i> For best results: upload a clear, front-facing photo with your upper body and arms visible. Only one person should be in the image.</p>
                     <div class="upload-zone" id="upload-zone">
                         <input 
                             type="file" 
@@ -85,48 +104,88 @@
                     <p class="fittwin-subtitle">Enter your measurements to receive automated clothing size recommendations.</p>
                     
                     <div class="fittwin-grid">
-                        <div class="fittwin-input-group">
+                        <div class="fittwin-input-group" id="fit-group-height">
                             <label for="fit-height">Height <span class="opt-tag">(Optional)</span></label>
                             <div class="input-with-unit">
-                                <input type="number" id="fit-height" placeholder="175" value="175" step="0.1">
+                                <input type="number" id="fit-height" placeholder="175" step="0.1">
                                 <span class="unit-text unit-label-text">cm</span>
                             </div>
                         </div>
 
-                        <div class="fittwin-input-group">
-                            <label for="fit-chest">Chest / Bust <span class="req-star">*</span></label>
+                        <div class="fittwin-input-group" id="fit-group-weight">
+                            <label for="fit-weight">Weight <span class="opt-tag">(Optional)</span></label>
                             <div class="input-with-unit">
-                                <input type="number" id="fit-chest" placeholder="92" value="92" step="0.1">
-                                <span class="unit-text unit-label-text">cm</span>
+                                <input type="number" id="fit-weight" placeholder="70" step="0.1">
+                                <span class="unit-text weight-label-text">kg</span>
                             </div>
                         </div>
 
-                        <div class="fittwin-input-group">
-                            <label for="fit-waist">Waist <span class="opt-tag">(Optional)</span></label>
+                        <div class="fittwin-input-group" id="fit-group-chest">
+                            <label for="fit-chest" id="label-fit-chest">Bust <span class="req-star" style="color: #ef4444;">*</span></label>
                             <div class="input-with-unit">
-                                <input type="number" id="fit-waist" placeholder="76" value="76" step="0.1">
+                                <input type="number" id="fit-chest" placeholder="92" step="0.1">
                                 <span class="unit-text unit-label-text">cm</span>
                             </div>
                         </div>
 
-                        <div class="fittwin-input-group">
-                            <label for="fit-shoulder">Shoulder <span class="opt-tag">(Optional)</span></label>
+                        <div class="fittwin-input-group" id="fit-group-waist">
+                            <label for="fit-waist" id="label-fit-waist">Waist <span class="opt-tag">(Optional)</span></label>
                             <div class="input-with-unit">
-                                <input type="number" id="fit-shoulder" placeholder="30" value="30" step="0.1">
+                                <input type="number" id="fit-waist" placeholder="76" step="0.1">
                                 <span class="unit-text unit-label-text">cm</span>
                             </div>
                         </div>
 
-                        <div class="fittwin-input-group">
-                            <label for="fit-hip">Hip <span class="opt-tag">(Optional)</span></label>
+                        <div class="fittwin-input-group" id="fit-group-shoulder">
+                            <label for="fit-shoulder">Across Shoulder <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-shoulder" placeholder="42" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group" id="fit-group-hip" style="display: none;">
+                            <label for="fit-hip" id="label-fit-hip">Hips <span class="opt-tag">(Optional)</span></label>
                             <div class="input-with-unit">
                                 <input type="number" id="fit-hip" placeholder="95" step="0.1">
                                 <span class="unit-text unit-label-text">cm</span>
                             </div>
                         </div>
 
-                        <div class="fittwin-input-group">
-                            <label for="fit-sleeve">Sleeve <span class="opt-tag">(Optional)</span></label>
+                        <div class="fittwin-input-group" id="fit-group-inseam" style="display: none;">
+                            <label for="fit-inseam" id="label-fit-inseam">Inseam <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-inseam" placeholder="78" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group" id="fit-group-thigh" style="display: none;">
+                            <label for="fit-thigh">Thigh <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-thigh" placeholder="56" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group" id="fit-group-top-length">
+                            <label for="fit-top-length">Front Length <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-top-length" placeholder="68" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group" id="fit-group-dress-length" style="display: none;">
+                            <label for="fit-dress-length">Front Length <span class="opt-tag">(Optional)</span></label>
+                            <div class="input-with-unit">
+                                <input type="number" id="fit-dress-length" placeholder="110" step="0.1">
+                                <span class="unit-text unit-label-text">cm</span>
+                            </div>
+                        </div>
+
+                        <div class="fittwin-input-group" id="fit-group-sleeve">
+                            <label for="fit-sleeve">Sleeve Length <span class="opt-tag">(Optional)</span></label>
                             <div class="input-with-unit">
                                 <input type="number" id="fit-sleeve" placeholder="62" step="0.1">
                                 <span class="unit-text unit-label-text">cm</span>
@@ -151,8 +210,14 @@
                     <span class="error-text" id="fittwin-profile-error" style="display: none;"></span>
                     <button type="button" class="fittwin-check-btn" id="fittwin-check-btn">
                         <i class="fa-solid fa-calculator"></i>
-                        <span class="check-btn-text">CHECK MY FIT</span>
+                        <span class="check-btn-text">CHECK MY FIT RECOMMENDATION</span>
                         <div class="spinner spinner-sm" id="fittwin-spinner" style="display: none;"></div>
+                    </button>
+
+                    <button type="submit" class="cta-button" id="submit-btn" style="margin-top: 1rem;">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span class="btn-text">GENERATE VIRTUAL TRY-ON</span>
+                        <div class="spinner spinner-sm" id="btn-spinner" style="display: none;"></div>
                     </button>
                 </div>
 
@@ -164,69 +229,56 @@
                         <div class="preview-box" id="user-preview-box">
                             <div class="no-preview-placeholder">
                                 <i class="fa-solid fa-user-astronaut"></i>
-                                <p>No photo uploaded</p>
+                                <span>No Photo Uploaded</span>
+                            </div>
+                            <img id="user-image-preview" src="" alt="User Original Photo" style="display: none;">
+                            <img id="processed-person-preview" src="" alt="Parsed Person Segmentation" style="display: none;">
+                            <div class="info-overlay" id="person-info-overlay" style="display: none;">
+                                <span class="tag" id="person-tag">Body Parsed</span>
                             </div>
                             <div class="spinner" id="person-spinner" style="display: none;"></div>
-                            <img id="user-image-preview" src="" alt="Uploaded user photo" style="display: none;">
-                            <img id="processed-person-preview" src="" alt="AI-ready processed person" style="display: none;">
-                            <div class="product-info-overlay" id="person-info-overlay" style="display: none;">
-                                <span class="product-tag" id="person-tag">AI-Ready Person (768 × 1024)</span>
-                            </div>
-                            <button type="button" class="remove-btn" id="remove-user-img" title="Remove image" style="display: none;">
+                            <button type="button" class="remove-image-btn" id="remove-user-img" style="display: none;" title="Remove Photo">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
                         <div class="photo-toggle-bar" id="photo-toggle-bar" style="display: none;">
-                            <button type="button" class="toggle-sub-btn active" id="btn-show-original">Original</button>
-                            <button type="button" class="toggle-sub-btn" id="btn-show-processed">Processed Person</button>
+                            <button type="button" class="toggle-btn active" id="btn-show-original">Original</button>
+                            <button type="button" class="toggle-btn" id="btn-show-processed">Parsed Mask</button>
                         </div>
                     </div>
 
-                    <!-- Column 2: ORIGINAL PRODUCT -->
+                    <!-- Column 2: RETAILER PRODUCT -->
                     <div class="preview-column">
-                        <h4>ORIGINAL PRODUCT</h4>
+                        <h4>ORIGINAL GARMENT</h4>
                         <div class="preview-box" id="product-preview-box">
-                            <div class="no-preview-placeholder" id="product-placeholder">
+                            <div class="no-preview-placeholder">
                                 <i class="fa-solid fa-shirt"></i>
-                                <p>No product extracted</p>
+                                <span>Product Preview</span>
                             </div>
-                            <img id="product-image-preview" src="" alt="Original product image" style="display: none;">
-                            <div class="product-info-overlay" id="product-info-overlay" style="display: none;">
-                                <span class="product-tag" id="product-source-tag">source.com</span>
-                                <h5 class="product-title-text" id="product-title-text">Product Title</h5>
+                            <img id="product-image-preview" src="" alt="Product Image" style="display: none;">
+                            <div class="info-overlay" id="product-info-overlay" style="display: none;">
+                                <span class="product-title-text" id="product-title-text">Garment</span>
                             </div>
+                            <div class="spinner" id="product-spinner" style="display: none;"></div>
                         </div>
                     </div>
 
-                    <!-- Column 3: PROCESSED GARMENT -->
+                    <!-- Column 3: VIRTUAL TRY-ON RESULT -->
                     <div class="preview-column">
-                        <h4>PROCESSED GARMENT</h4>
-                        <div class="preview-box" id="processed-preview-box">
-                            <div class="no-preview-placeholder" id="processed-placeholder">
+                        <h4>VIRTUAL TRY-ON RESULT</h4>
+                        <div class="preview-box" id="vton-result-box">
+                            <div class="no-preview-placeholder" id="vton-placeholder">
                                 <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                <p id="processed-placeholder-text">Awaiting processing</p>
+                                <span id="vton-placeholder-text">Try-On Output will appear here</span>
                             </div>
-                            <div class="spinner" id="processed-spinner" style="display: none;"></div>
-                            <img id="processed-image-preview" src="" alt="Processed garment image" style="display: none;">
-                            <div class="product-info-overlay" id="processed-info-overlay" style="display: none;">
-                                <span class="product-tag" id="processed-category-tag">Garment: T-Shirt</span>
-                                <span class="product-tag" id="processed-method-tag">Processing Method: Grounded SAM 2</span>
+                            <img id="vton-result-image" src="" alt="Virtual Try-On Output" style="display: none;">
+                            <div class="info-overlay" id="vton-info-overlay" style="display: none;">
+                                <span class="tag success"><i class="fa-solid fa-check"></i> Try-On Complete</span>
                             </div>
+                            <div class="spinner" id="vton-spinner" style="display: none;"></div>
                         </div>
                     </div>
                 </div>
-
-                <!-- Known Limitation Note -->
-                <div class="limitation-note">
-                    <i class="fa-solid fa-triangle-exclamation"></i>
-                    <p><strong>Known Limitation:</strong> If the product image contains a model wearing the clothing, background removal (rembg) isolates the visible subject rather than performing full garment segmentation.</p>
-                </div>
-
-                <!-- Try It On CTA Button -->
-                <button type="submit" class="cta-button" id="submit-btn">
-                    <span class="btn-text">TRY IT ON</span>
-                    <div class="spinner" id="btn-spinner" style="display: none;"></div>
-                </button>
 
                 <!-- FitTwin Size & Fit Recommendation Result Section -->
                 <div class="fittwin-result-container" id="fittwin-result-container" style="display: none;">
@@ -237,7 +289,7 @@
 
                     <div class="fittwin-disclaimer-note">
                         <i class="fa-solid fa-circle-info"></i>
-                        <p><strong>Size & Fit Intelligence Note:</strong> Virtual Try-On displays visual appearance, while FitTwin calculates dimensional size matching based on retailer size chart data. Based on the available measurements and size-chart data, recommendations represent best dimensional matches.</p>
+                        <p><strong>Size & Fit Intelligence Note:</strong> Virtual Try-On displays visual appearance, while FitTwin calculates dimensional size matching based on retailer size chart data. Recommendations represent best dimensional matches.</p>
                     </div>
 
                     <div class="fittwin-hero-grid">
@@ -254,6 +306,24 @@
                             <span class="hero-label">PROFILE FIT STYLE</span>
                             <div class="hero-val" id="fit-rec-style">Regular</div>
                             <span class="hero-subtext">User Preference</span>
+                        </div>
+                    </div>
+
+                    <!-- Conflict Warning Box -->
+                    <div class="fittwin-conflict-box" id="fittwin-conflict-box" style="display: none;">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <div class="conflict-content">
+                            <strong>Fit Conflict / Constraint Alert:</strong>
+                            <p id="fittwin-conflict-text"></p>
+                        </div>
+                    </div>
+
+                    <!-- Alternative Candidate Box -->
+                    <div class="fittwin-alternative-box" id="fittwin-alternative-box" style="display: none;">
+                        <i class="fa-solid fa-code-compare"></i>
+                        <div class="alt-content">
+                            <strong>Borderline Candidate Notice:</strong> Size <span class="alt-badge" id="fittwin-alt-size">L</span> is also a close match.
+                            <p id="fittwin-alt-reason"></p>
                         </div>
                     </div>
 
@@ -281,10 +351,25 @@
                         </table>
                     </div>
 
-                    <!-- Explanation Box -->
+                    <!-- Explanation Box with Bullets -->
                     <div class="fittwin-explanation-box">
                         <i class="fa-solid fa-circle-info"></i>
-                        <p id="fittwin-explanation-text">Size M is recommended because it provides the closest match across your chest and waist measurements.</p>
+                        <div class="explanation-details">
+                            <p id="fittwin-explanation-text">Size M is recommended based on measurement comparison.</p>
+                            <ul id="fittwin-explanation-bullets" class="explanation-bullets"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Size-to-TryOn Selector Bar -->
+                    <div class="fittwin-size-selector-bar" id="fittwin-size-selector-bar">
+                        <div class="selector-title">
+                            <i class="fa-solid fa-shirt"></i>
+                            <span>Select Size for Virtual Try-On:</span>
+                        </div>
+                        <select id="fittwin-size-select" class="fittwin-size-select"></select>
+                        <button type="button" id="fittwin-tryon-size-btn" class="fittwin-tryon-size-btn">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Try It On with Selected Size
+                        </button>
                     </div>
 
                     <!-- Warnings Box -->

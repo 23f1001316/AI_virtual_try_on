@@ -1,14 +1,16 @@
+import os
 import socket
 import re
 from urllib.parse import urlparse
 from extractors.metadata_extractor import MetadataExtractor
-from extractors.specific_extractors import UnsplashExtractor, MockStoreExtractor
+from extractors.specific_extractors import UnsplashExtractor, MockStoreExtractor, AmazonExtractor
 
 class ProductExtractorService:
     def __init__(self):
         self.metadata_extractor = MetadataExtractor()
         self.unsplash_extractor = UnsplashExtractor()
         self.mock_store_extractor = MockStoreExtractor()
+        self.amazon_extractor = AmazonExtractor()
 
     def is_safe_url(self, url: str) -> bool:
         """
@@ -73,12 +75,32 @@ class ProductExtractorService:
 
         parsed_url = urlparse(url)
         domain = parsed_url.netloc.lower()
+        path_lower = parsed_url.path.lower()
+
+        # Check if URL is a direct image URL (.jpg, .jpeg, .png, .webp)
+        if any(path_lower.endswith(ext) for ext in ['.jpg', '.jpeg', '.png', '.webp']) or 'images.unsplash.com' in domain:
+            filename = os.path.basename(parsed_url.path)
+            prod_name = os.path.splitext(filename)[0].replace('-', ' ').replace('_', ' ').title() or "Fashion Garment"
+            return {
+                "success": True,
+                "name": prod_name,
+                "image": url,
+                "source": domain,
+                "size_chart": {
+                    "is_available": False,
+                    "message": "Size chart unavailable for direct image URL",
+                    "original_unit": "unknown",
+                    "normalized_unit": "unknown",
+                    "sizes": []
+                }
+            }
 
         # Route to specific extractors based on domain
         if "unsplash.com" in domain:
             extractor = self.unsplash_extractor
+        elif "amazon." in domain or "amzn." in domain:
+            extractor = self.amazon_extractor
         elif "mock-store" in url or "127.0.0.1:8000/mock-store" in url or "localhost:8000/mock-store" in url:
-            # First try custom mock selectors, fallback to general metadata
             result = self.mock_store_extractor.extract(url)
             if result.get("success"):
                 return result
@@ -88,11 +110,18 @@ class ProductExtractorService:
 
         try:
             result = extractor.extract(url)
+            if not result.get("success") or not result.get("image"):
+                return {
+                    "success": False,
+                    "message": f"Unable to extract product image from URL ({domain}). Please check the link or provide a direct image link.",
+                    "source": domain,
+                }
             return result
         except Exception as e:
             print(f"ProductExtractorService Error parsing {url}: {e}")
             return {
                 "success": False,
-                "message": f"Extraction failed: {str(e)}"
+                "message": f"Error parsing product page: {str(e)}",
+                "source": domain,
             }
 p_extractor = ProductExtractorService()

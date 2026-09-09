@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const form = document.getElementById('tryon-form');
     const productUrlInput = document.getElementById('product-url');
     const extractBtn = document.getElementById('extract-btn');
-    const extractBtnText = extractBtn.querySelector('.extract-btn-text');
+    const extractBtnText = extractBtn ? extractBtn.querySelector('.extract-btn-text') : null;
     const extractSpinner = document.getElementById('extract-spinner');
     
     const imageUploadInput = document.getElementById('image-upload');
@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const personTag = document.getElementById('person-tag');
     const personSpinner = document.getElementById('person-spinner');
     const removeUserImgBtn = document.getElementById('remove-user-img');
-    const userPlaceholder = userPreviewBox.querySelector('.no-preview-placeholder');
+    const userPlaceholder = userPreviewBox ? userPreviewBox.querySelector('.no-preview-placeholder') : null;
     const photoToggleBar = document.getElementById('photo-toggle-bar');
     const btnShowOriginal = document.getElementById('btn-show-original');
     const btnShowProcessed = document.getElementById('btn-show-processed');
@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const processedMethodTag = document.getElementById('processed-method-tag');
 
     const submitBtn = document.getElementById('submit-btn');
-    const btnText = submitBtn.querySelector('.btn-text');
+    const btnText = submitBtn ? submitBtn.querySelector('.btn-text') : null;
     const btnSpinner = document.getElementById('btn-spinner');
     
     const urlError = document.getElementById('url-error');
@@ -57,10 +57,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // FitTwin Profile Elements
     const fitHeightInput = document.getElementById('fit-height');
+    const fitWeightInput = document.getElementById('fit-weight');
     const fitChestInput = document.getElementById('fit-chest');
     const fitWaistInput = document.getElementById('fit-waist');
     const fitShoulderInput = document.getElementById('fit-shoulder');
     const fitHipInput = document.getElementById('fit-hip');
+    const fitInseamInput = document.getElementById('fit-inseam');
+    const fitThighInput = document.getElementById('fit-thigh');
+    const fitTopLengthInput = document.getElementById('fit-top-length');
+    const fitDressLengthInput = document.getElementById('fit-dress-length');
     const fitSleeveInput = document.getElementById('fit-sleeve');
     const fitPreferenceSelect = document.getElementById('fit-preference');
     const btnUnitCm = document.getElementById('btn-unit-cm');
@@ -68,13 +73,126 @@ document.addEventListener('DOMContentLoaded', () => {
     const fitProfileError = document.getElementById('fittwin-profile-error');
     const unitLabelTexts = document.querySelectorAll('.unit-label-text');
 
+    // Category Selector Elements
+    const catBtnTop = document.getElementById('cat-btn-top');
+    const catBtnDress = document.getElementById('cat-btn-dress');
+    const garmentCategorySelect = document.getElementById('garment-category-select');
+    const categoryError = document.getElementById('category-error');
+    const categoryStatusBanner = document.getElementById('category-status-banner');
+    const categoryStatusText = document.getElementById('category-status-text');
+    const uploadGuidanceText = document.getElementById('upload-guidance-text');
+
     // State Variables
     let selectedFile = null;
     let extractedProduct = null; // { name, image, source, size_chart }
     let processedGarment = null; // { processed_image_url, width, height, filename }
     let currentUnit = 'cm';
+    let selectedCategory = garmentCategorySelect && garmentCategorySelect.value ? garmentCategorySelect.value : '';
     
     const BASE_API_URL = window.location.port === '8000' ? window.location.origin : 'http://127.0.0.1:8000';
+
+    // --- Category Selection Handler ---
+    function setCategory(cat) {
+        selectedCategory = cat || '';
+        if (garmentCategorySelect && garmentCategorySelect.value !== selectedCategory) {
+            garmentCategorySelect.value = selectedCategory;
+        }
+        if (categoryError && selectedCategory) {
+            categoryError.style.display = 'none';
+        }
+
+        const fitChestLabel = document.getElementById('label-fit-chest');
+        const fitWaistLabel = document.getElementById('label-fit-waist');
+        const fitHipLabel = document.getElementById('label-fit-hip');
+        const fitInseamLabel = document.getElementById('label-fit-inseam');
+        const fitHipGroup = document.getElementById('fit-group-hip');
+        const fitInseamGroup = document.getElementById('fit-group-inseam');
+        const fitThighGroup = document.getElementById('fit-group-thigh');
+        const fitTopLengthGroup = document.getElementById('fit-group-top-length');
+        const fitDressLengthGroup = document.getElementById('fit-group-dress-length');
+        const fitSleeveGroup = document.getElementById('fit-group-sleeve');
+
+        if (selectedCategory === 'dress') {
+            if (categoryStatusBanner) {
+                categoryStatusBanner.style.display = 'flex';
+                categoryStatusBanner.className = 'category-status-banner dress-mode';
+            }
+            if (categoryStatusText) {
+                categoryStatusText.innerHTML = 'Active Category: <strong>Dress</strong> (Full Body VTON Mode)';
+            }
+            if (uploadGuidanceText) {
+                uploadGuidanceText.innerHTML = '<i class="fa-solid fa-circle-info"></i> For best results: upload a clear, front-facing photo with full body or waist-down area visible. Only one person should be in the image.';
+            }
+            if (productUrlInput && (!productUrlInput.value || productUrlInput.placeholder.includes('blue-jacket'))) {
+                productUrlInput.placeholder = 'https://example.com/store/products/floral-summer-dress';
+            }
+
+            // FitTwin UI dynamic updates for Dress mode
+            if (fitChestLabel) fitChestLabel.innerHTML = 'Bust <span class="req-star" style="color: #ef4444;">*</span>';
+            if (fitWaistLabel) fitWaistLabel.innerHTML = 'Waist <span class="opt-tag">(Optional)</span>';
+            if (fitHipLabel) fitHipLabel.innerHTML = 'Hips <span class="opt-tag">(Optional)</span>';
+            if (fitHipGroup) fitHipGroup.style.display = 'block';
+            if (fitDressLengthGroup) fitDressLengthGroup.style.display = 'block';
+            if (fitInseamGroup) fitInseamGroup.style.display = 'none';
+            if (fitThighGroup) fitThighGroup.style.display = 'none';
+            if (fitTopLengthGroup) fitTopLengthGroup.style.display = 'none';
+            if (fitSleeveGroup) fitSleeveGroup.style.display = 'none';
+        } else if (selectedCategory === 'bottom') {
+            if (categoryStatusBanner) {
+                categoryStatusBanner.style.display = 'flex';
+                categoryStatusBanner.className = 'category-status-banner bottom-mode';
+            }
+            if (categoryStatusText) {
+                categoryStatusText.innerHTML = 'Active Category: <strong>Bottoms / Pants</strong> (Lower Body VTON Mode)';
+            }
+            if (uploadGuidanceText) {
+                uploadGuidanceText.innerHTML = '<i class="fa-solid fa-circle-info"></i> For best results: upload a clear, front-facing photo with your lower body and legs visible. Only one person should be in the image.';
+            }
+            if (productUrlInput && (!productUrlInput.value || productUrlInput.placeholder.includes('blue-jacket'))) {
+                productUrlInput.placeholder = 'https://example.com/store/products/denim-jeans';
+            }
+
+            // FitTwin UI dynamic updates for Bottom mode
+            if (fitChestLabel) fitChestLabel.innerHTML = 'Bust <span class="opt-tag">(Optional)</span>';
+            if (fitWaistLabel) fitWaistLabel.innerHTML = 'Waist <span class="req-star" style="color: #ef4444;">*</span>';
+            if (fitHipLabel) fitHipLabel.innerHTML = 'Hips <span class="req-star" style="color: #ef4444;">*</span>';
+            if (fitInseamLabel) fitInseamLabel.innerHTML = 'Inseam <span class="req-star" style="color: #ef4444;">*</span>';
+            if (fitHipGroup) fitHipGroup.style.display = 'block';
+            if (fitInseamGroup) fitInseamGroup.style.display = 'block';
+            if (fitThighGroup) fitThighGroup.style.display = 'block';
+            if (fitDressLengthGroup) fitDressLengthGroup.style.display = 'none';
+            if (fitTopLengthGroup) fitTopLengthGroup.style.display = 'none';
+            if (fitSleeveGroup) fitSleeveGroup.style.display = 'none';
+        } else {
+            if (categoryStatusBanner) {
+                categoryStatusBanner.style.display = 'flex';
+                categoryStatusBanner.className = 'category-status-banner';
+            }
+            if (categoryStatusText) {
+                categoryStatusText.innerHTML = 'Active Category: <strong>Top / T-Shirt</strong> (Upper Body VTON Mode)';
+            }
+            if (uploadGuidanceText) {
+                uploadGuidanceText.innerHTML = '<i class="fa-solid fa-circle-info"></i> For best results: upload a clear, front-facing photo with your upper body and arms visible. Only one person should be in the image.';
+            }
+            if (productUrlInput && productUrlInput.placeholder.includes('dress')) {
+                productUrlInput.placeholder = 'https://example.com/store/products/blue-jacket';
+            }
+
+            // FitTwin UI dynamic updates for Top mode
+            if (fitChestLabel) fitChestLabel.innerHTML = 'Bust <span class="req-star" style="color: #ef4444;">*</span>';
+            if (fitWaistLabel) fitWaistLabel.innerHTML = 'Waist <span class="opt-tag">(Optional)</span>';
+            if (fitHipGroup) fitHipGroup.style.display = 'none';
+            if (fitInseamGroup) fitInseamGroup.style.display = 'none';
+            if (fitThighGroup) fitThighGroup.style.display = 'none';
+            if (fitDressLengthGroup) fitDressLengthGroup.style.display = 'none';
+            if (fitTopLengthGroup) fitTopLengthGroup.style.display = 'block';
+            if (fitSleeveGroup) fitSleeveGroup.style.display = 'block';
+        }
+    }
+
+    if (garmentCategorySelect) {
+        garmentCategorySelect.addEventListener('change', (e) => setCategory(e.target.value));
+    }
 
     // --- FitTwin Profile Unit Toggle & Persistence ---
     function setUnit(unit) {
@@ -89,6 +207,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (fitShoulderInput) fitShoulderInput.placeholder = '44';
             if (fitHipInput) fitHipInput.placeholder = '95';
             if (fitSleeveInput) fitSleeveInput.placeholder = '62';
+            if (fitInseamInput) fitInseamInput.placeholder = '78';
+            if (fitThighInput) fitThighInput.placeholder = '56';
         } else {
             btnUnitIn.classList.add('active');
             btnUnitCm.classList.remove('active');
@@ -99,6 +219,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (fitShoulderInput) fitShoulderInput.placeholder = '17.5';
             if (fitHipInput) fitHipInput.placeholder = '37.5';
             if (fitSleeveInput) fitSleeveInput.placeholder = '24.5';
+            if (fitInseamInput) fitInseamInput.placeholder = '30.5';
+            if (fitThighInput) fitThighInput.placeholder = '22.0';
         }
         saveProfileToLocalStorage();
     }
@@ -110,12 +232,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function saveProfileToLocalStorage() {
         const profileData = {
-            height: fitHeightInput.value ? parseFloat(fitHeightInput.value) : null,
-            chest: fitChestInput.value ? parseFloat(fitChestInput.value) : null,
-            waist: fitWaistInput.value ? parseFloat(fitWaistInput.value) : null,
-            shoulder: fitShoulderInput && fitShoulderInput.value ? parseFloat(fitShoulderInput.value) : null,
-            hip: fitHipInput && fitHipInput.value ? parseFloat(fitHipInput.value) : null,
-            sleeve_length: fitSleeveInput && fitSleeveInput.value ? parseFloat(fitSleeveInput.value) : null,
+            height: fitHeightInput.value.trim() ? parseFloat(fitHeightInput.value) : null,
+            weight: fitWeightInput && fitWeightInput.value.trim() ? parseFloat(fitWeightInput.value) : null,
+            bust: fitChestInput.value.trim() ? parseFloat(fitChestInput.value) : null,
+            chest: fitChestInput.value.trim() ? parseFloat(fitChestInput.value) : null,
+            waist: fitWaistInput.value.trim() ? parseFloat(fitWaistInput.value) : null,
+            across_shoulder: fitShoulderInput && fitShoulderInput.value.trim() ? parseFloat(fitShoulderInput.value) : null,
+            shoulder: fitShoulderInput && fitShoulderInput.value.trim() ? parseFloat(fitShoulderInput.value) : null,
+            hips: fitHipInput && fitHipInput.value.trim() ? parseFloat(fitHipInput.value) : null,
+            hip: fitHipInput && fitHipInput.value.trim() ? parseFloat(fitHipInput.value) : null,
+            inseam: fitInseamInput && fitInseamInput.value.trim() ? parseFloat(fitInseamInput.value) : null,
+            thigh: fitThighInput && fitThighInput.value.trim() ? parseFloat(fitThighInput.value) : null,
+            top_length: fitTopLengthInput && fitTopLengthInput.value.trim() ? parseFloat(fitTopLengthInput.value) : null,
+            dress_length: fitDressLengthInput && fitDressLengthInput.value.trim() ? parseFloat(fitDressLengthInput.value) : null,
+            sleeve_length: fitSleeveInput && fitSleeveInput.value.trim() ? parseFloat(fitSleeveInput.value) : null,
             unit: currentUnit,
             preferred_fit: fitPreferenceSelect ? fitPreferenceSelect.value : 'Regular'
         };
@@ -129,10 +259,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = JSON.parse(saved);
                 if (data.unit) setUnit(data.unit);
                 if (data.height) fitHeightInput.value = data.height;
-                if (data.chest) fitChestInput.value = data.chest;
+                if (data.weight && fitWeightInput) fitWeightInput.value = data.weight;
+                if (data.bust || data.chest) fitChestInput.value = data.bust || data.chest;
                 if (data.waist) fitWaistInput.value = data.waist;
-                if (data.shoulder && fitShoulderInput) fitShoulderInput.value = data.shoulder;
-                if (data.hip && fitHipInput) fitHipInput.value = data.hip;
+                if ((data.across_shoulder || data.shoulder) && fitShoulderInput) fitShoulderInput.value = data.across_shoulder || data.shoulder;
+                if ((data.hips || data.hip) && fitHipInput) fitHipInput.value = data.hips || data.hip;
+                if (data.inseam && fitInseamInput) fitInseamInput.value = data.inseam;
+                if (data.thigh && fitThighInput) fitThighInput.value = data.thigh;
+                if (data.top_length && fitTopLengthInput) fitTopLengthInput.value = data.top_length;
+                if (data.dress_length && fitDressLengthInput) fitDressLengthInput.value = data.dress_length;
                 if (data.sleeve_length && fitSleeveInput) fitSleeveInput.value = data.sleeve_length;
                 if (data.preferred_fit && fitPreferenceSelect) fitPreferenceSelect.value = data.preferred_fit;
             }
@@ -143,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadProfileFromLocalStorage();
 
     // Auto-save on profile input change
-    [fitHeightInput, fitChestInput, fitWaistInput, fitShoulderInput, fitHipInput, fitSleeveInput, fitPreferenceSelect].forEach(inputEl => {
+    [fitHeightInput, fitWeightInput, fitChestInput, fitWaistInput, fitShoulderInput, fitHipInput, fitInseamInput, fitThighInput, fitTopLengthInput, fitDressLengthInput, fitSleeveInput, fitPreferenceSelect].forEach(inputEl => {
         if (inputEl) {
             inputEl.addEventListener('input', () => {
                 if (fitProfileError) fitProfileError.style.display = 'none';
@@ -153,34 +288,75 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Profile Validation Helper
-    function validateFitTwinProfile() {
+    function validateFitTwinProfile(catOverride) {
         if (fitProfileError) fitProfileError.style.display = 'none';
 
-        const heightVal = parseFloat(fitHeightInput.value);
-        if (isNaN(heightVal) || heightVal <= 0) {
-            showProfileError("Please enter a valid positive number for Height.");
-            return null;
+        const category = (catOverride || selectedCategory || 'top').toLowerCase();
+
+        const heightVal = fitHeightInput && fitHeightInput.value.trim() !== '' ? parseFloat(fitHeightInput.value) : null;
+        if (heightVal !== null) {
+            const heightMin = currentUnit === 'cm' ? 50 : 20;
+            const heightMax = currentUnit === 'cm' ? 250 : 98;
+            if (isNaN(heightVal) || heightVal < heightMin || heightVal > heightMax) {
+                showProfileError(`Height must be between ${heightMin} and ${heightMax} ${currentUnit}.`);
+                return null;
+            }
         }
 
-        const heightMin = currentUnit === 'cm' ? 50 : 20;
-        const heightMax = currentUnit === 'cm' ? 250 : 98;
-        if (heightVal < heightMin || heightVal > heightMax) {
-            showProfileError(`Height must be between ${heightMin} and ${heightMax} ${currentUnit}.`);
-            return null;
+        const weightVal = fitWeightInput && fitWeightInput.value.trim() !== '' ? parseFloat(fitWeightInput.value) : null;
+        if (weightVal !== null) {
+            const wMin = currentUnit === 'cm' ? 20 : 44;
+            const wMax = currentUnit === 'cm' ? 300 : 660;
+            const wUnitStr = currentUnit === 'cm' ? 'kg' : 'lbs';
+            if (isNaN(weightVal) || weightVal < wMin || weightVal > wMax) {
+                showProfileError(`Weight must be between ${wMin} and ${wMax} ${wUnitStr}.`);
+                return null;
+            }
         }
 
         const minMeas = currentUnit === 'cm' ? 30 : 12;
         const maxMeas = currentUnit === 'cm' ? 200 : 78;
 
-        const chestVal = fitChestInput && fitChestInput.value ? parseFloat(fitChestInput.value) : null;
-        if (chestVal !== null) {
-            if (isNaN(chestVal) || chestVal < minMeas || chestVal > maxMeas) {
-                showProfileError(`Chest measurement must be between ${minMeas} and ${maxMeas} ${currentUnit}.`);
+        // Parse category-relevant raw inputs only
+        let chestVal = (category === 'top' || category === 'dress') && fitChestInput && fitChestInput.value.trim() !== '' ? parseFloat(fitChestInput.value) : null;
+        let waistVal = fitWaistInput && fitWaistInput.value.trim() !== '' ? parseFloat(fitWaistInput.value) : null;
+        let shoulderVal = fitShoulderInput && fitShoulderInput.value.trim() !== '' ? parseFloat(fitShoulderInput.value) : null;
+        let hipVal = (category === 'dress' || category === 'bottom') && fitHipInput && fitHipInput.value.trim() !== '' ? parseFloat(fitHipInput.value) : null;
+        let inseamVal = category === 'bottom' && fitInseamInput && fitInseamInput.value.trim() !== '' ? parseFloat(fitInseamInput.value) : null;
+        let thighVal = category === 'bottom' && fitThighInput && fitThighInput.value.trim() !== '' ? parseFloat(fitThighInput.value) : null;
+        let topLengthVal = category === 'top' && fitTopLengthInput && fitTopLengthInput.value.trim() !== '' ? parseFloat(fitTopLengthInput.value) : null;
+        let dressLengthVal = category === 'dress' && fitDressLengthInput && fitDressLengthInput.value.trim() !== '' ? parseFloat(fitDressLengthInput.value) : null;
+        let sleeveVal = (category === 'top' || category === 'dress') && fitSleeveInput && fitSleeveInput.value.trim() !== '' ? parseFloat(fitSleeveInput.value) : null;
+
+        // Category-specific required validations
+        if (category === 'top' || category === 'dress') {
+            if (chestVal === null || isNaN(chestVal)) {
+                showProfileError("Bust measurement is required for " + (category === 'top' ? "Top" : "Dress") + " category.");
+                return null;
+            }
+        } else if (category === 'bottom') {
+            if (waistVal === null || isNaN(waistVal)) {
+                showProfileError("Waist measurement is required for Bottom category.");
+                return null;
+            }
+            if (hipVal === null || isNaN(hipVal)) {
+                showProfileError("Hips measurement is required for Bottom category.");
+                return null;
+            }
+            if (inseamVal === null || isNaN(inseamVal)) {
+                showProfileError("Inseam measurement is required for Bottom category.");
                 return null;
             }
         }
 
-        const waistVal = fitWaistInput && fitWaistInput.value ? parseFloat(fitWaistInput.value) : null;
+        // Value Range Validations (strictly scoped to active category measurements)
+        if (chestVal !== null && (category === 'top' || category === 'dress')) {
+            if (isNaN(chestVal) || chestVal < minMeas || chestVal > maxMeas) {
+                showProfileError(`Bust measurement must be between ${minMeas} and ${maxMeas} ${currentUnit}.`);
+                return null;
+            }
+        }
+
         if (waistVal !== null) {
             if (isNaN(waistVal) || waistVal < minMeas || waistVal > maxMeas) {
                 showProfileError(`Waist measurement must be between ${minMeas} and ${maxMeas} ${currentUnit}.`);
@@ -188,26 +364,51 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        const shoulderVal = fitShoulderInput && fitShoulderInput.value ? parseFloat(fitShoulderInput.value) : null;
         if (shoulderVal !== null) {
             const shMin = currentUnit === 'cm' ? 20 : 8;
             const shMax = currentUnit === 'cm' ? 100 : 39;
             if (isNaN(shoulderVal) || shoulderVal < shMin || shoulderVal > shMax) {
-                showProfileError(`Shoulder width must be between ${shMin} and ${shMax} ${currentUnit}.`);
+                showProfileError(`Across Shoulder must be between ${shMin} and ${shMax} ${currentUnit}.`);
                 return null;
             }
         }
 
-        const hipVal = fitHipInput && fitHipInput.value ? parseFloat(fitHipInput.value) : null;
-        if (hipVal !== null) {
+        if (hipVal !== null && (category === 'dress' || category === 'bottom')) {
             if (isNaN(hipVal) || hipVal < minMeas || hipVal > maxMeas) {
-                showProfileError(`Hip measurement must be between ${minMeas} and ${maxMeas} ${currentUnit}.`);
+                showProfileError(`Hips measurement must be between ${minMeas} and ${maxMeas} ${currentUnit}.`);
                 return null;
             }
         }
 
-        const sleeveVal = fitSleeveInput && fitSleeveInput.value ? parseFloat(fitSleeveInput.value) : null;
-        if (sleeveVal !== null) {
+        if (inseamVal !== null && category === 'bottom') {
+            const insMin = currentUnit === 'cm' ? 30 : 12;
+            const insMax = currentUnit === 'cm' ? 150 : 59;
+            if (isNaN(inseamVal) || inseamVal < insMin || inseamVal > insMax) {
+                showProfileError(`Inseam measurement must be between ${insMin} and ${insMax} ${currentUnit}.`);
+                return null;
+            }
+        }
+
+        if (thighVal !== null && category === 'bottom') {
+            const thMin = currentUnit === 'cm' ? 20 : 8;
+            const thMax = currentUnit === 'cm' ? 120 : 47;
+            if (isNaN(thighVal) || thighVal < thMin || thighVal > thMax) {
+                showProfileError(`Thigh measurement must be between ${thMin} and ${thMax} ${currentUnit}.`);
+                return null;
+            }
+        }
+
+        const frontLen = (category === 'dress') ? dressLengthVal : topLengthVal;
+        if (frontLen !== null) {
+            const tlMin = currentUnit === 'cm' ? 20 : 8;
+            const tlMax = currentUnit === 'cm' ? 220 : 87;
+            if (isNaN(frontLen) || frontLen < tlMin || frontLen > tlMax) {
+                showProfileError(`Front Length must be between ${tlMin} and ${tlMax} ${currentUnit}.`);
+                return null;
+            }
+        }
+
+        if (sleeveVal !== null && (category === 'top' || category === 'dress')) {
             const slMin = currentUnit === 'cm' ? 15 : 6;
             const slMax = currentUnit === 'cm' ? 120 : 47;
             if (isNaN(sleeveVal) || sleeveVal < slMin || sleeveVal > slMax) {
@@ -216,20 +417,25 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        if (!chestVal && !waistVal && !shoulderVal && !hipVal && !sleeveVal) {
-            showProfileError("Please enter at least one body measurement (Chest, Waist, Shoulder, Hip, or Sleeve).");
-            return null;
-        }
-
         return {
             height: heightVal,
+            weight: weightVal,
+            bust: chestVal,
             chest: chestVal,
             waist: waistVal,
-            shoulder: shoulderVal,
+            hips: hipVal,
             hip: hipVal,
+            across_shoulder: shoulderVal,
+            shoulder: shoulderVal,
+            front_length: frontLen,
+            top_length: topLengthVal,
+            dress_length: dressLengthVal,
+            inseam: inseamVal,
+            thigh: thighVal,
             sleeve_length: sleeveVal,
             unit: currentUnit,
-            preferred_fit: fitPreferenceSelect ? fitPreferenceSelect.value : 'Regular'
+            preferred_fit: fitPreferenceSelect ? fitPreferenceSelect.value : 'Regular',
+            category: category
         };
     }
 
@@ -251,6 +457,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const fitRecStyle = document.getElementById('fit-rec-style');
     const fitTableBody = document.getElementById('fittwin-table-body');
     const fitExplanationText = document.getElementById('fittwin-explanation-text');
+    const fitExplanationBullets = document.getElementById('fittwin-explanation-bullets');
+    const fitConflictBox = document.getElementById('fittwin-conflict-box');
+    const fitConflictText = document.getElementById('fittwin-conflict-text');
+    const fitAlternativeBox = document.getElementById('fittwin-alternative-box');
+    const fitAltSize = document.getElementById('fittwin-alt-size');
+    const fitAltReason = document.getElementById('fittwin-alt-reason');
+    const fitSizeSelect = document.getElementById('fittwin-size-select');
+    const fitTryonSizeBtn = document.getElementById('fittwin-tryon-size-btn');
     const fitWarningsBox = document.getElementById('fittwin-warnings-box');
     const fitWarningText = document.getElementById('fittwin-warning-text');
 
@@ -276,13 +490,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({
                     product_url: urlVal,
                     user_profile: profileData,
+                    category: selectedCategory,
                     custom_size_chart_text: customChartText
                 })
             });
 
             const data = await res.json();
             if (!res.ok || !data.success) {
-                showProfileError(data.error || "Failed to calculate size recommendation.");
+                let errorMsg = data.error || data.message;
+                if (!errorMsg && data.detail) {
+                    if (Array.isArray(data.detail)) {
+                        errorMsg = data.detail.map(d => (d.msg || '').replace(/^Value error,\s*/, '')).join('; ');
+                    } else {
+                        errorMsg = String(data.detail);
+                    }
+                }
+                showProfileError(errorMsg || "Failed to calculate size recommendation.");
                 return;
             }
 
@@ -334,8 +557,30 @@ document.addEventListener('DOMContentLoaded', () => {
                 fitRecStatus.title = data.confidence_reason;
             }
         }
+
         if (fitRecStyle) {
             fitRecStyle.textContent = data.preferred_fit_applied || 'Regular';
+        }
+
+        // Conflict Warning Box
+        if (fitConflictBox && fitConflictText) {
+            if (data.conflict_warning) {
+                fitConflictText.textContent = data.conflict_warning;
+                fitConflictBox.style.display = 'flex';
+            } else {
+                fitConflictBox.style.display = 'none';
+            }
+        }
+
+        // Alternative Size Candidate Box
+        if (fitAlternativeBox && fitAltSize && fitAltReason) {
+            if (data.alternative_size) {
+                fitAltSize.textContent = data.alternative_size;
+                fitAltReason.textContent = data.alternative_reason || `Size ${data.alternative_size} is also a close match.`;
+                fitAlternativeBox.style.display = 'flex';
+            } else {
+                fitAlternativeBox.style.display = 'none';
+            }
         }
 
         // 4. Update Stats Bar dynamically from actual dimensional breakdown
@@ -431,24 +676,42 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        // 6. Explanation
+        // 6. Explanation & Bullets
         if (fitExplanationText) {
-            fitExplanationText.textContent = data.explanation || "No explanation returned.";
+            fitExplanationText.textContent = data.explanation || "Size recommendation calculated from body measurements and retailer size chart.";
         }
 
-        // 7. Warnings Box
-        const warnings = data.warnings ? [...data.warnings] : [];
-        if (data.ignored_dimensions && data.ignored_dimensions.length > 0) {
-            data.ignored_dimensions.forEach(item => {
-                warnings.push(`[Not Used] ${item.reason}.`);
+        if (fitExplanationBullets) {
+            fitExplanationBullets.innerHTML = '';
+            const bullets = data.explanation_bullets || [];
+            if (bullets.length > 0) {
+                bullets.forEach(b => {
+                    const li = document.createElement('li');
+                    li.textContent = b;
+                    fitExplanationBullets.appendChild(li);
+                });
+                fitExplanationBullets.style.display = 'block';
+            } else {
+                fitExplanationBullets.style.display = 'none';
+            }
+        }
+
+        // Populate Size Selector for Virtual Try-On
+        if (fitSizeSelect) {
+            fitSizeSelect.innerHTML = '';
+            const scoresMap = data.size_scores || {};
+            const availableSizes = Object.keys(scoresMap).length > 0 ? Object.keys(scoresMap) : ['S', 'M', 'L', 'XL'];
+            availableSizes.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s;
+                const scoreVal = scoresMap[s] !== undefined ? ` (${Math.round(scoresMap[s]*100)}% fit match)` : '';
+                opt.textContent = `Size ${s}${scoreVal}`;
+                if (s === data.recommended_size) {
+                    opt.selected = true;
+                    opt.textContent += ' — Recommended';
+                }
+                fitSizeSelect.appendChild(opt);
             });
-        }
-
-        if (warnings.length > 0 && fitWarningsBox && fitWarningText) {
-            fitWarningText.textContent = warnings.join(' ');
-            fitWarningsBox.style.display = 'flex';
-        } else if (fitWarningsBox) {
-            fitWarningsBox.style.display = 'none';
         }
 
         fitResultContainer.style.display = 'block';
@@ -809,6 +1072,20 @@ document.addEventListener('DOMContentLoaded', () => {
         fitCheckBtn.addEventListener('click', handleCheckFit);
     }
 
+    if (fitTryonSizeBtn) {
+        fitTryonSizeBtn.addEventListener('click', () => {
+            if (!selectedFile) {
+                showError(imageUploadInput, imageError, "Please upload your photo before running Virtual Try-On.");
+                const uploadEl = document.getElementById('upload-section') || uploadZone;
+                if (uploadEl) uploadEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                return;
+            }
+            if (form) {
+                form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+            }
+        });
+    }
+
     // Helpers to format Category and Processing Method strings
     function formatGarmentCategory(category) {
         if (!category) return 'Upper Clothing';
@@ -816,6 +1093,7 @@ document.addEventListener('DOMContentLoaded', () => {
             't-shirt': 'T-Shirt',
             'shirt': 'Shirt',
             'dress': 'Dress',
+            'top': 'Tops / T-Shirts',
             'jacket': 'Jacket',
             'hoodie': 'Hoodie',
             'pants': 'Pants',
@@ -841,176 +1119,190 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 1. URL Extract & Process Action
-    extractBtn.addEventListener('click', async () => {
-        const urlValue = productUrlInput.value.trim();
-        hideStatus();
-        
-        if (!urlValue) {
-            showError(productUrlInput, urlError, "Product URL is required for extraction.");
-            return;
-        }
-        clearError(productUrlInput, urlError);
+    if (extractBtn) {
+        extractBtn.addEventListener('click', async () => {
+            const urlValue = productUrlInput ? productUrlInput.value.trim() : '';
+            hideStatus();
+            
+            if (!urlValue) {
+                if (productUrlInput) showError(productUrlInput, urlError, "Product URL is required for extraction.");
+                return;
+            }
+            if (productUrlInput) clearError(productUrlInput, urlError);
 
-        // Set Loading States
-        setExtractLoading(true);
-        setProcessedLoading(true);
-        clearProductPreview();
-        clearProcessedPreview();
-        updatePreviewsContainer();
+            // Set Loading States
+            setExtractLoading(true);
+            setProcessedLoading(true);
+            clearProductPreview();
+            clearProcessedPreview();
+            updatePreviewsContainer();
 
-        try {
-            showStatus('info', 'Extracting & Processing Garment...', 'Extracting product metadata and segmenting garment image...');
+            try {
+                showStatus('info', 'Extracting & Processing Garment...', 'Extracting product metadata and segmenting garment image...');
 
-            // Combined Phase 2 Extraction + Phase 3 Garment Processing Endpoint
-            const response = await fetch(`${BASE_API_URL}/api/extract-and-process`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ product_url: urlValue })
-            });
+                // Combined Phase 2 Extraction + Phase 3 Garment Processing Endpoint
+                const response = await fetch(`${BASE_API_URL}/api/extract-and-process`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ product_url: urlValue, category: selectedCategory })
+                });
 
-            const result = await response.json();
+                const result = await response.json();
 
-            if (response.ok && result.success) {
-                // Render Column 2: ORIGINAL PRODUCT
-                extractedProduct = {
-                    name: result.product_name,
-                    image: result.extracted_image_url,
-                    source: result.source || 'product'
-                };
-                productPlaceholder.style.display = 'none';
-                productImagePreview.src = result.extracted_image_url;
-                productImagePreview.style.display = 'block';
-                productSourceTag.textContent = result.source || 'product';
-                productTitleText.textContent = result.product_name || 'Extracted Product';
-                productInfoOverlay.style.display = 'flex';
+                if (response.ok && result.success) {
+                    // Render Column 2: ORIGINAL PRODUCT
+                    extractedProduct = {
+                        name: result.product_name,
+                        image: result.extracted_image_url,
+                        source: result.source || 'product'
+                    };
+                    if (productPlaceholder) productPlaceholder.style.display = 'none';
+                    if (productImagePreview) {
+                        productImagePreview.src = result.extracted_image_url;
+                        productImagePreview.style.display = 'block';
+                    }
+                    if (productSourceTag) productSourceTag.textContent = result.source || 'product';
+                    if (productTitleText) productTitleText.textContent = result.product_name || 'Extracted Product';
+                    if (productInfoOverlay) productInfoOverlay.style.display = 'flex';
 
-                // Render Column 3: PROCESSED GARMENT
-                processedGarment = result;
-                processedPlaceholder.style.display = 'none';
-                processedImagePreview.src = result.processed_image_url;
-                processedImagePreview.style.display = 'block';
+                    // Render Column 3: PROCESSED GARMENT
+                    processedGarment = result;
+                    if (processedPlaceholder) processedPlaceholder.style.display = 'none';
+                    if (processedImagePreview) {
+                        processedImagePreview.src = result.processed_image_url;
+                        processedImagePreview.style.display = 'block';
+                    }
 
-                // Display Category and Processing Method text labels
-                const catLabel = formatGarmentCategory(result.garment_category);
-                const methodLabel = formatProcessingMethod(result.processing_method);
+                    // Display Category and Processing Method text labels
+                    const catLabel = formatGarmentCategory(result.garment_category);
+                    const methodLabel = formatProcessingMethod(result.processing_method);
 
-                processedCategoryTag.textContent = `Garment: ${catLabel}`;
-                processedMethodTag.textContent = `Processing Method: ${methodLabel}`;
-                processedInfoOverlay.style.display = 'flex';
+                    if (processedCategoryTag) processedCategoryTag.textContent = `Garment: ${catLabel}`;
+                    if (processedMethodTag) processedMethodTag.textContent = `Processing Method: ${methodLabel}`;
+                    if (processedInfoOverlay) processedInfoOverlay.style.display = 'flex';
 
-                let statusMsg = `Product "${result.product_name || 'Item'}" extracted and garment processed via ${methodLabel}.`;
-                if (result.warning) {
-                    statusMsg += ` Note: ${result.warning}`;
+                    let statusMsg = `Product "${result.product_name || 'Item'}" extracted and garment processed via ${methodLabel}.`;
+                    if (result.warning) {
+                        statusMsg += ` Note: ${result.warning}`;
+                    }
+
+                    showStatus('success', 'Garment Processed Successfully', statusMsg);
+                } else {
+                    const errorMsg = result.message || result.error || 'Garment extraction or processing failed.';
+                    showStatus('error', 'Processing Failed', errorMsg);
+                    setProcessedPlaceholderText('Processing Failed');
                 }
 
-                showStatus('success', 'Garment Processed Successfully', statusMsg);
-            } else {
-                const errorMsg = result.message || result.error || 'Garment extraction or processing failed.';
-                showStatus('error', 'Processing Failed', errorMsg);
+            } catch (error) {
+                console.error('Pipeline error:', error);
+                showStatus('error', 'Connection Error', 'Could not reach the backend service. Ensure backend server is running.');
                 setProcessedPlaceholderText('Processing Failed');
+            } finally {
+                setExtractLoading(false);
+                setProcessedLoading(false);
+                updatePreviewsContainer();
             }
-
-        } catch (error) {
-            console.error('Pipeline error:', error);
-            showStatus('error', 'Connection Error', 'Could not reach the backend service. Ensure backend server is running.');
-            setProcessedPlaceholderText('Processing Failed');
-        } finally {
-            setExtractLoading(false);
-            setProcessedLoading(false);
-            updatePreviewsContainer();
-        }
-    });
+        });
+    }
 
     // Control Extraction Button Loading State
     function setExtractLoading(isLoading) {
         if (isLoading) {
-            extractBtn.disabled = true;
-            productUrlInput.disabled = true;
-            extractBtnText.style.display = 'none';
-            extractSpinner.style.display = 'block';
+            if (extractBtn) extractBtn.disabled = true;
+            if (productUrlInput) productUrlInput.disabled = true;
+            if (extractBtnText) extractBtnText.style.display = 'none';
+            if (extractSpinner) extractSpinner.style.display = 'block';
         } else {
-            extractBtn.disabled = false;
-            productUrlInput.disabled = false;
-            extractBtnText.style.display = 'block';
-            extractSpinner.style.display = 'none';
+            if (extractBtn) extractBtn.disabled = false;
+            if (productUrlInput) productUrlInput.disabled = false;
+            if (extractBtnText) extractBtnText.style.display = 'block';
+            if (extractSpinner) extractSpinner.style.display = 'none';
         }
     }
 
     // Control Processed Garment Loading State
     function setProcessedLoading(isLoading) {
         if (isLoading) {
-            processedPlaceholder.style.display = 'flex';
-            processedPlaceholderText.textContent = 'Processing garment...';
-            processedSpinner.style.display = 'block';
-            processedImagePreview.style.display = 'none';
-            processedInfoOverlay.style.display = 'none';
+            if (processedPlaceholder) processedPlaceholder.style.display = 'flex';
+            if (processedPlaceholderText) processedPlaceholderText.textContent = 'Processing garment...';
+            if (processedSpinner) processedSpinner.style.display = 'block';
+            if (processedImagePreview) processedImagePreview.style.display = 'none';
+            if (processedInfoOverlay) processedInfoOverlay.style.display = 'none';
         } else {
-            processedSpinner.style.display = 'none';
+            if (processedSpinner) processedSpinner.style.display = 'none';
         }
     }
 
     function setProcessedPlaceholderText(text) {
-        processedPlaceholder.style.display = 'flex';
-        processedPlaceholderText.textContent = text;
-        processedSpinner.style.display = 'none';
-        processedImagePreview.style.display = 'none';
-        processedInfoOverlay.style.display = 'none';
+        if (processedPlaceholder) processedPlaceholder.style.display = 'flex';
+        if (processedPlaceholderText) processedPlaceholderText.textContent = text;
+        if (processedSpinner) processedSpinner.style.display = 'none';
+        if (processedImagePreview) processedImagePreview.style.display = 'none';
+        if (processedInfoOverlay) processedInfoOverlay.style.display = 'none';
     }
 
     // Clear Product & Processed Previews
     function clearProductPreview() {
         extractedProduct = null;
-        productImagePreview.style.display = 'none';
-        productImagePreview.src = '';
-        productInfoOverlay.style.display = 'none';
-        productPlaceholder.style.display = 'flex';
+        if (productImagePreview) {
+            productImagePreview.style.display = 'none';
+            productImagePreview.src = '';
+        }
+        if (productInfoOverlay) productInfoOverlay.style.display = 'none';
+        if (productPlaceholder) productPlaceholder.style.display = 'flex';
     }
 
     function clearProcessedPreview() {
         processedGarment = null;
-        processedImagePreview.style.display = 'none';
-        processedImagePreview.src = '';
-        processedInfoOverlay.style.display = 'none';
-        processedSpinner.style.display = 'none';
-        processedPlaceholder.style.display = 'flex';
-        processedPlaceholderText.textContent = 'Awaiting processing';
+        if (processedImagePreview) {
+            processedImagePreview.style.display = 'none';
+            processedImagePreview.src = '';
+        }
+        if (processedInfoOverlay) processedInfoOverlay.style.display = 'none';
+        if (processedSpinner) processedSpinner.style.display = 'none';
+        if (processedPlaceholder) processedPlaceholder.style.display = 'flex';
+        if (processedPlaceholderText) processedPlaceholderText.textContent = 'Awaiting processing';
     }
 
     // 2. Upload Zone Events
-    uploadZone.addEventListener('click', (e) => {
-        if (e.target.closest('#remove-user-img')) return;
-        imageUploadInput.click();
-    });
+    if (uploadZone) {
+        uploadZone.addEventListener('click', (e) => {
+            if (e.target.closest('#remove-user-img')) return;
+            if (imageUploadInput) imageUploadInput.click();
+        });
 
-    ['dragenter', 'dragover'].forEach(eventName => {
-        uploadZone.addEventListener(eventName, (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            uploadZone.classList.add('dragover');
-        }, false);
-    });
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadZone.classList.add('dragover');
+            }, false);
+        });
 
-    ['dragleave', 'drop'].forEach(eventName => {
-        uploadZone.addEventListener(eventName, (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            uploadZone.classList.remove('dragover');
-        }, false);
-    });
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadZone.classList.remove('dragover');
+            }, false);
+        });
 
-    uploadZone.addEventListener('drop', (e) => {
-        const dt = e.dataTransfer;
-        const files = dt.files;
-        if (files.length > 0) {
-            handleFileSelection(files[0]);
-        }
-    });
+        uploadZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                handleFileSelection(files[0]);
+            }
+        });
+    }
 
-    imageUploadInput.addEventListener('change', (e) => {
-        if (e.target.files.length > 0) {
-            handleFileSelection(e.target.files[0]);
-        }
-    });
+    if (imageUploadInput) {
+        imageUploadInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFileSelection(e.target.files[0]);
+            }
+        });
+    }
 
     // Toggle photo view between Original and Processed Person
     if (btnShowOriginal && btnShowProcessed) {
@@ -1179,6 +1471,22 @@ document.addEventListener('DOMContentLoaded', () => {
             clearError(imageUploadInput, imageError);
         }
 
+        const catValue = garmentCategorySelect ? garmentCategorySelect.value : selectedCategory;
+        if (!catValue || (catValue !== 'top' && catValue !== 'dress' && catValue !== 'bottom')) {
+            if (categoryError) {
+                categoryError.textContent = "Please select a clothing type (Top, Dress, or Bottom) before proceeding.";
+                categoryError.style.display = 'block';
+            }
+            if (garmentCategorySelect) {
+                garmentCategorySelect.focus();
+                garmentCategorySelect.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            isValid = false;
+        } else {
+            if (categoryError) categoryError.style.display = 'none';
+            selectedCategory = catValue;
+        }
+
         if (!isValid) return;
 
         // DOM Elements for BEFORE / AFTER Result Display
@@ -1207,14 +1515,27 @@ document.addEventListener('DOMContentLoaded', () => {
             const formData = new FormData();
             formData.append('product_url', urlValue);
             formData.append('user_photo', selectedFile);
+            formData.append('category', selectedCategory);
+
+            const selectedSizeVal = fitSizeSelect ? fitSizeSelect.value : null;
+            if (selectedSizeVal) {
+                formData.append('selected_size', selectedSizeVal);
+            }
 
             const profileData = validateFitTwinProfile();
             if (profileData) {
-                formData.append('fit_height', profileData.height);
-                formData.append('fit_chest', profileData.chest);
-                formData.append('fit_waist', profileData.waist);
-                if (profileData.shoulder) formData.append('fit_shoulder', profileData.shoulder);
+                if (profileData.height) formData.append('fit_height', profileData.height);
+                if (profileData.weight) formData.append('fit_weight', profileData.weight);
+                if (profileData.bust) formData.append('fit_bust', profileData.bust);
+                if (profileData.chest) formData.append('fit_chest', profileData.chest);
+                if (profileData.waist) formData.append('fit_waist', profileData.waist);
+                if (profileData.hips) formData.append('fit_hips', profileData.hips);
                 if (profileData.hip) formData.append('fit_hip', profileData.hip);
+                if (profileData.across_shoulder) formData.append('fit_across_shoulder', profileData.across_shoulder);
+                if (profileData.shoulder) formData.append('fit_shoulder', profileData.shoulder);
+                if (profileData.front_length) formData.append('fit_front_length', profileData.front_length);
+                if (profileData.inseam && selectedCategory === 'bottom') formData.append('fit_inseam', profileData.inseam);
+                if (profileData.thigh) formData.append('fit_thigh', profileData.thigh);
                 if (profileData.sleeve_length) formData.append('fit_sleeve', profileData.sleeve_length);
                 formData.append('fit_unit', profileData.unit);
                 formData.append('fit_preference', profileData.preferred_fit);
@@ -1225,7 +1546,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         product_url: urlValue,
-                        user_profile: profileData
+                        user_profile: profileData,
+                        category: selectedCategory
                     })
                 }).then(r => r.json()).then(ftData => {
                     if (ftData && ftData.success) {
@@ -1293,7 +1615,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 
                 if (vtonModelTag) vtonModelTag.textContent = `Model: ${result.model || 'IDM-VTON'}`;
-                if (vtonCategoryTag) vtonCategoryTag.textContent = `Category: ${result.garment_category || 'Upper Body'}`;
+                if (vtonCategoryTag) vtonCategoryTag.textContent = `Category: ${formatGarmentCategory(result.garment_category)}`;
                 if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'flex';
 
                 showStatus('success', 'Virtual Try-On Complete', `Successfully generated virtual try-on for "${result.product_name || 'Product'}".`);

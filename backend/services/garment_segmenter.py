@@ -380,7 +380,11 @@ class GarmentSegmenterService:
         if image.mode != "RGBA":
             image = image.convert("RGBA")
 
-        mask = self.segment_garment_mask(image, category_prompt=category_prompt)
+        cat_clean = (category_prompt or "").strip().lower()
+        is_dress = cat_clean in ["dress", "frock", "gown", "overall", "one-piece"]
+        prompt_text = "dress. midi dress. full dress. woman dress." if is_dress else category_prompt
+
+        mask = self.segment_garment_mask(image, category_prompt=prompt_text)
 
         if mask is None or np.count_nonzero(mask) == 0:
             return {
@@ -418,13 +422,26 @@ class GarmentSegmenterService:
         canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
 
         paste_x = (target_w - new_w) // 2
-        paste_y = (target_h - new_h) // 2
+        if is_dress:
+            # Top-anchor dress near shoulder height on 768x1024 canvas
+            paste_y = min(canvas_margin + 10, (target_h - new_h) // 2)
+        else:
+            paste_y = (target_h - new_h) // 2
 
         canvas.paste(resized, (paste_x, paste_y), resized)
 
         filename = f"garment_{uuid.uuid4().hex[:12]}.png"
         filepath = os.path.join(self.output_dir, filename)
         canvas.save(filepath, format="PNG")
+
+        # Save required debug artifacts for dress verification
+        if is_dress:
+            try:
+                image.convert("RGB").save(os.path.join(self.output_dir, "dress_original.png"))
+                Image.fromarray(mask, mode="L").save(os.path.join(self.output_dir, "dress_mask.png"))
+                canvas.save(os.path.join(self.output_dir, "dress_grounded_sam2.png"))
+            except Exception as e_dbg:
+                logger.warning(f"Could not save dress debug files: {e_dbg}")
 
         return {
             "success": True,

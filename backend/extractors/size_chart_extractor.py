@@ -13,11 +13,13 @@ class SizeChartExtractor:
         # Column header keywords mapped to canonical attributes
         self.header_mappings = {
             "size": ["size", "tag size", "size label", "uk size", "us size", "eu size", "alpha size"],
-            "chest": ["chest", "bust", "chest size", "bust size", "chest width"],
+            "bust": ["bust", "chest", "bust size", "chest size", "chest width", "bust width"],
             "waist": ["waist", "waist size", "waist width"],
-            "shoulder": ["shoulder", "shoulders", "shoulder width", "across shoulder"],
-            "hip": ["hip", "hips", "hip size", "hip width"],
-            "length": ["length", "garment length", "body length", "back length", "total length"],
+            "across_shoulder": ["across shoulder", "shoulder", "shoulders", "shoulder width"],
+            "hips": ["hips", "hip", "hip size", "hip width"],
+            "front_length": ["front length", "length", "garment length", "top length", "dress length", "body length", "back length", "total length"],
+            "inseam": ["inseam", "inside leg", "in seam", "inner leg"],
+            "thigh": ["thigh", "thigh width", "thigh size"],
             "sleeve_length": ["sleeve", "sleeve length", "sleeve-length", "arm length"]
         }
 

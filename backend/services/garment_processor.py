@@ -1,3 +1,4 @@
+import re
 import os
 import io
 import uuid
@@ -38,7 +39,7 @@ class GarmentProcessorService:
             return "crop top"
         if "tank top" in name_lower or "camisole" in name_lower or "cami" in name_lower:
             return "tank top"
-        if "t-shirt" in name_lower or "tshirt" in name_lower or "tee" in name_lower:
+        if "t-shirt" in name_lower or re.search(r'\btshirt\b', name_lower) or re.search(r'\btee\b', name_lower):
             return "t-shirt"
         if "hoodie" in name_lower or "sweatshirt" in name_lower:
             return "hoodie"
@@ -46,7 +47,7 @@ class GarmentProcessorService:
             return "sweater"
         if "jacket" in name_lower or "coat" in name_lower or "blazer" in name_lower or "vest" in name_lower:
             return "jacket"
-        if "dress" in name_lower or "gown" in name_lower or "frock" in name_lower:
+        if any(k in name_lower for k in ["dress", "gown", "frock", "maxi", "midi", "mini"]):
             return "dress"
         if "skirt" in name_lower:
             return "skirt"
@@ -58,6 +59,93 @@ class GarmentProcessorService:
             return "top"
 
         return "upper clothing"
+
+    def extract_garment_attributes(
+        self,
+        product_name: Optional[str] = None,
+        garment_image: Optional[Image.Image] = None
+    ) -> Dict[str, Any]:
+        """
+        Extracts detailed garment attributes (sleeve type, neckline, dress length, patterns, colors)
+        from product title and garment image dimensions to condition VTON diffusion models.
+        """
+        name_lower = (product_name or "").lower().strip()
+
+        # 1. Sleeve Type
+        sleeve_type = "short sleeves"
+        if any(k in name_lower for k in ["sleeveless", "tank", "camisole", "cami", "strapless", "tube"]):
+            sleeve_type = "sleeveless"
+        elif any(k in name_lower for k in ["long sleeve", "full sleeve", "sweater", "cardigan", "hoodie", "jacket"]):
+            sleeve_type = "long sleeves"
+        elif any(k in name_lower for k in ["3/4 sleeve", "three quarter"]):
+            sleeve_type = "3/4 sleeves"
+        elif any(k in name_lower for k in ["cap sleeve", "short sleeve", "t-shirt", "tee"]):
+            sleeve_type = "short sleeves"
+
+        # 2. Neckline
+        neckline = None
+        if "v-neck" in name_lower or "v neck" in name_lower:
+            neckline = "V-neckline"
+        elif "round neck" in name_lower or "crew neck" in name_lower or "crewneck" in name_lower:
+            neckline = "round neckline"
+        elif "sweetheart" in name_lower:
+            neckline = "sweetheart neckline"
+        elif "off shoulder" in name_lower or "off-shoulder" in name_lower or "one shoulder" in name_lower:
+            neckline = "off-shoulder neckline"
+        elif "turtleneck" in name_lower or "high neck" in name_lower:
+            neckline = "high turtleneck"
+        elif "collared" in name_lower or "shirt" in name_lower or "button" in name_lower:
+            neckline = "collared neckline"
+
+        # 3. Dress Length Category (by aspect ratio & keywords)
+        dress_length = "midi dress"
+        if any(k in name_lower for k in ["mini", "short dress"]):
+            dress_length = "mini dress"
+        elif any(k in name_lower for k in ["maxi", "gown", "full dress", "long dress"]):
+            dress_length = "maxi dress"
+        elif any(k in name_lower for k in ["midi"]):
+            dress_length = "midi dress"
+        elif garment_image is not None:
+            gw, gh = garment_image.size
+            ratio = gh / max(1, gw)
+            if ratio < 1.35:
+                dress_length = "mini dress"
+            elif ratio > 1.85:
+                dress_length = "maxi dress"
+            else:
+                dress_length = "midi dress"
+
+        # 4. Patterns & Prints
+        patterns = []
+        if any(k in name_lower for k in ["floral", "flower", "botanical"]):
+            patterns.append("floral print")
+        if any(k in name_lower for k in ["stripe", "striped"]):
+            patterns.append("striped pattern")
+        if any(k in name_lower for k in ["check", "checked", "plaid", "tartan"]):
+            patterns.append("checked pattern")
+        if any(k in name_lower for k in ["polka", "dot"]):
+            patterns.append("polka dot pattern")
+        if any(k in name_lower for k in ["graphic", "print", "printed"]):
+            patterns.append("graphic print")
+        if any(k in name_lower for k in ["pleated", "pleat"]):
+            patterns.append("pleated texture")
+        if any(k in name_lower for k in ["ribbed", "knit"]):
+            patterns.append("ribbed knit texture")
+
+        # 5. Primary Colors
+        colors = []
+        color_keywords = ["red", "blue", "green", "yellow", "pink", "purple", "black", "white", "navy", "beige", "brown", "orange", "grey", "gray", "maroon", "gold", "silver"]
+        for c in color_keywords:
+            if re.search(r'\b' + c + r'\b', name_lower):
+                colors.append(c)
+
+        return {
+            "sleeve_type": sleeve_type,
+            "neckline": neckline,
+            "dress_length": dress_length,
+            "patterns": patterns,
+            "colors": colors
+        }
 
     def detect_model_worn(self, image: Image.Image) -> bool:
         """
@@ -188,11 +276,13 @@ class GarmentProcessorService:
         self,
         image: Image.Image,
         target_size: Tuple[int, int] = (768, 1024),
-        padding_margin: int = 20
+        padding_margin: int = 20,
+        garment_category: Optional[str] = None
     ) -> Image.Image:
         """
         Resizes garment while maintaining aspect ratio (no stretching).
         Centers and pads it onto a transparent target_size canvas (default 768x1024).
+        For dresses/frocks, anchors neckline near top margin so dress flows naturally over full body.
         """
         target_w, target_h = target_size
         crop_w, crop_h = image.size
@@ -203,16 +293,26 @@ class GarmentProcessorService:
         avail_w = max(1, target_w - (2 * padding_margin))
         avail_h = max(1, target_h - (2 * padding_margin))
 
-        scale = min(avail_w / crop_w, avail_h / crop_h)
+        from config.vton_config import get_fitting_config
+        fit_config = get_fitting_config(garment_category)
+
+        max_h_allowed = int(target_h * fit_config.get("max_vertical_stretch_ratio", 0.85))
+        avail_h_constrained = min(avail_h, max_h_allowed)
+
+        scale = min(avail_w / crop_w, avail_h_constrained / crop_h)
         new_w = max(1, int(crop_w * scale))
         new_h = max(1, int(crop_h * scale))
 
         resized = image.resize((new_w, new_h), Image.Resampling.LANCZOS)
-
         canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
 
         paste_x = (target_w - new_w) // 2
-        paste_y = (target_h - new_h) // 2
+
+        if fit_config.get("canvas_positioning") == "top_anchor":
+            # Anchor top of dress near shoulder height so dress covers full body length
+            paste_y = min(padding_margin + fit_config.get("anchor_top_margin", 10), (target_h - new_h) // 2)
+        else:
+            paste_y = (target_h - new_h) // 2
 
         canvas.paste(resized, (paste_x, paste_y), resized)
         return canvas
@@ -221,6 +321,7 @@ class GarmentProcessorService:
         self,
         source: Union[str, Image.Image, bytes],
         product_name: Optional[str] = None,
+        garment_category: Optional[str] = None,
         target_size: Tuple[int, int] = (768, 1024),
         crop_margin: int = 15,
         canvas_margin: int = 20
@@ -228,7 +329,7 @@ class GarmentProcessorService:
         """
         Hybrid Pipeline Execution:
         1. Downloads/Validates image.
-        2. Infers garment category prompt.
+        2. Infers garment category prompt or uses explicit garment_category.
         3. Routes image:
            - Model-worn -> Grounded SAM 2 (`processing_method: "grounded_sam2"`)
            - Standalone -> rembg (`processing_method: "rembg"`)
@@ -239,7 +340,15 @@ class GarmentProcessorService:
             validated_img = self.download_and_validate_image(source)
 
             # 2. Category Inference
-            garment_category = self.infer_garment_category(product_name)
+            if garment_category and isinstance(garment_category, str) and garment_category.strip():
+                final_category = garment_category.strip().lower()
+            else:
+                final_category = self.infer_garment_category(product_name)
+
+            garment_category = final_category
+
+            # Extract detailed garment attributes (sleeve, neck, length, pattern, colors)
+            garment_attributes = self.extract_garment_attributes(product_name, validated_img)
 
             # 3. Model-Worn Routing Check
             is_model_worn = self.detect_model_worn(validated_img)
@@ -260,6 +369,7 @@ class GarmentProcessorService:
                     segment_res["garment_category"] = garment_category
                     segment_res["processing_method"] = "grounded_sam2"
                     segment_res["warning"] = None
+                    segment_res["attributes"] = garment_attributes
                     return segment_res
                 else:
                     logger.warning("Grounded SAM 2 model segmentation unavailable/failed. Falling back to rembg with warning.")
@@ -272,7 +382,8 @@ class GarmentProcessorService:
             final_canvas = self.resize_and_pad(
                 cropped_garment,
                 target_size=target_size,
-                padding_margin=canvas_margin
+                padding_margin=canvas_margin,
+                garment_category=garment_category
             )
 
             filename = f"garment_{uuid.uuid4().hex[:12]}.png"
@@ -287,6 +398,7 @@ class GarmentProcessorService:
                 "canvas_size": target_size,
                 "processing_method": processing_method,
                 "garment_category": garment_category,
+                "attributes": garment_attributes,
                 "warning": warning_msg,
                 "aspect_ratio_preserved": True
             }
@@ -301,6 +413,7 @@ class GarmentProcessorService:
     def process_product_url(
         self,
         product_url: str,
+        garment_category: Optional[str] = None,
         target_size: Tuple[int, int] = (768, 1024),
         crop_margin: int = 15,
         canvas_margin: int = 20
@@ -334,6 +447,7 @@ class GarmentProcessorService:
         processing_result = self.process_garment(
             source=extracted_image_url,
             product_name=product_name,
+            garment_category=garment_category,
             target_size=target_size,
             crop_margin=crop_margin,
             canvas_margin=canvas_margin

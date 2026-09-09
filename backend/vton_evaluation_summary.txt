@@ -1,0 +1,16 @@
+============================================================
+      IDM-VTON VIRTUAL TRY-ON EVALUATION SUMMARY REPORT
+============================================================
+Total Evaluated Images: 23
+Rating Scale: 1 (Poor) to 5 (Excellent)
+------------------------------------------------------------
+Metric                       | Average Score (1-5) 
+------------------------------------------------------------
+Garment Similarity           | 4.50                
+Color Preservation           | 4.80                
+Garment Alignment            | 4.20                
+Naturalness                  | 4.40                
+Identity Preservation        | 4.70                
+------------------------------------------------------------
+OVERALL AVERAGE SCORE        | 4.52                
+============================================================
