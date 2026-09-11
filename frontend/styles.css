@@ -330,7 +330,8 @@ input[type="url"]:focus {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 1.25rem;
-    margin-top: 0.5rem;
+    margin-top: 0.75rem;
+    margin-bottom: 1.25rem;
     animation: slideUp 0.3s ease-out;
 }
 

@@ -227,15 +227,12 @@
                     <div class="preview-column">
                         <h4 id="user-photo-heading">YOUR PHOTO</h4>
                         <div class="preview-box" id="user-preview-box">
-                            <div class="no-preview-placeholder">
+                            <div class="no-preview-placeholder" id="user-placeholder">
                                 <i class="fa-solid fa-user-astronaut"></i>
                                 <span>No Photo Uploaded</span>
                             </div>
                             <img id="user-image-preview" src="" alt="User Original Photo" style="display: none;">
                             <img id="processed-person-preview" src="" alt="Parsed Person Segmentation" style="display: none;">
-                            <div class="info-overlay" id="person-info-overlay" style="display: none;">
-                                <span class="tag" id="person-tag">Body Parsed</span>
-                            </div>
                             <div class="spinner" id="person-spinner" style="display: none;"></div>
                             <button type="button" class="remove-image-btn" id="remove-user-img" style="display: none;" title="Remove Photo">
                                 <i class="fa-solid fa-xmark"></i>
@@ -251,14 +248,11 @@
                     <div class="preview-column">
                         <h4>ORIGINAL GARMENT</h4>
                         <div class="preview-box" id="product-preview-box">
-                            <div class="no-preview-placeholder">
+                            <div class="no-preview-placeholder" id="product-placeholder">
                                 <i class="fa-solid fa-shirt"></i>
-                                <span>Product Preview</span>
+                                <span>Garment Preview</span>
                             </div>
                             <img id="product-image-preview" src="" alt="Product Image" style="display: none;">
-                            <div class="info-overlay" id="product-info-overlay" style="display: none;">
-                                <span class="product-title-text" id="product-title-text">Garment</span>
-                            </div>
                             <div class="spinner" id="product-spinner" style="display: none;"></div>
                         </div>
                     </div>
@@ -272,9 +266,6 @@
                                 <span id="vton-placeholder-text">Try-On Output will appear here</span>
                             </div>
                             <img id="vton-result-image" src="" alt="Virtual Try-On Output" style="display: none;">
-                            <div class="info-overlay" id="vton-info-overlay" style="display: none;">
-                                <span class="tag success"><i class="fa-solid fa-check"></i> Try-On Complete</span>
-                            </div>
                             <div class="spinner" id="vton-spinner" style="display: none;"></div>
                         </div>
                     </div>
@@ -388,13 +379,10 @@
                         </div>
                         <div class="returnguard-score-badge-group">
                             <span class="returnguard-badge low" id="returnguard-risk-badge">LOW RISK</span>
-                            <span class="returnguard-score-pill" id="returnguard-score-pill" title="Deterministic Risk Score (0.00 lowest risk - 1.00 highest risk)">
-                                Risk Index: <strong id="returnguard-score-val">0.18</strong> / 1.0
-                            </span>
                         </div>
                     </div>
 
-                    <!-- 4-Contribution Evidence Grid -->
+                    <!-- Evidence Grid -->
                     <div class="returnguard-evidence-grid">
                         <!-- Fit Contribution -->
                         <div class="rg-evidence-card">
@@ -406,46 +394,6 @@
                                 <li>Recommended Size: <strong id="rg-fit-size">Size M</strong></li>
                                 <li>Fit Confidence: <strong id="rg-fit-confidence">85%</strong></li>
                                 <li>Compared Dimensions: <strong id="rg-fit-dims">2 dimensions</strong></li>
-                            </ul>
-                        </div>
-
-                        <!-- Review Contribution -->
-                        <div class="rg-evidence-card">
-                            <div class="rg-card-header">
-                                <i class="fa-solid fa-comments"></i>
-                                <h4>Review Evidence</h4>
-                            </div>
-                            <div id="rg-review-content">
-                                <div class="rg-coverage-badge" id="rg-review-coverage">Coverage: limited (4 reviews)</div>
-                                <div class="rg-signals-tags" id="rg-review-signals">
-                                    <span class="rg-signal-tag positive">true_to_size (1)</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Preference Contribution -->
-                        <div class="rg-evidence-card">
-                            <div class="rg-card-header">
-                                <i class="fa-solid fa-sliders"></i>
-                                <h4>Preference Evidence</h4>
-                            </div>
-                            <ul class="rg-evidence-list">
-                                <li>Your Preference: <strong id="rg-pref-user">Regular</strong></li>
-                                <li>FitTwin Profile: <strong id="rg-pref-fittwin">Regular</strong></li>
-                                <li>Mismatch Status: <span class="status-pill matched" id="rg-pref-mismatch">No Mismatch</span></li>
-                            </ul>
-                        </div>
-
-                        <!-- Product & Data Contribution -->
-                        <div class="rg-evidence-card">
-                            <div class="rg-card-header">
-                                <i class="fa-solid fa-box-open"></i>
-                                <h4>Product & Data Risk</h4>
-                            </div>
-                            <ul class="rg-evidence-list">
-                                <li>Fabric Material: <strong id="rg-prod-material">100% Cotton</strong></li>
-                                <li>Stock Availability: <strong id="rg-prod-stock">Full Stock</strong></li>
-                                <li>Chart Metadata: <strong id="rg-prod-chart">Complete</strong></li>
                             </ul>
                         </div>
                     </div>
@@ -478,35 +426,11 @@
                     <!-- Expandable Drawer -->
                     <div class="returnguard-expandable-drawer" id="returnguard-expandable-drawer" style="display: none;">
                         <div class="rg-drawer-grid">
-                            <!-- FIT EVIDENCE -->
+                            <!-- FIT EVIDENCE ONLY -->
                             <div class="rg-cat-block">
-                                <div class="rg-cat-header"><i class="fa-solid fa-ruler"></i> <h4>FIT</h4></div>
+                                <div class="rg-cat-header"><i class="fa-solid fa-ruler"></i> <h4>FIT EVIDENCE BREAKDOWN</h4></div>
                                 <ul class="rg-cat-list" id="rg-cat-fit-list">
                                     <li><i class="fa-solid fa-check pos"></i> Chest matched the recommended size</li>
-                                </ul>
-                            </div>
-
-                            <!-- REVIEWS EVIDENCE -->
-                            <div class="rg-cat-block">
-                                <div class="rg-cat-header"><i class="fa-solid fa-comments"></i> <h4>REVIEWS</h4></div>
-                                <ul class="rg-cat-list" id="rg-cat-reviews-list">
-                                    <li class="empty-notice">No evidence available</li>
-                                </ul>
-                            </div>
-
-                            <!-- PREFERENCE EVIDENCE -->
-                            <div class="rg-cat-block">
-                                <div class="rg-cat-header"><i class="fa-solid fa-sliders"></i> <h4>PREFERENCE</h4></div>
-                                <ul class="rg-cat-list" id="rg-cat-pref-list">
-                                    <li><i class="fa-solid fa-check pos"></i> User preferred fit matches recommended fit</li>
-                                </ul>
-                            </div>
-
-                            <!-- PRODUCT INFORMATION EVIDENCE -->
-                            <div class="rg-cat-block">
-                                <div class="rg-cat-header"><i class="fa-solid fa-box"></i> <h4>PRODUCT INFORMATION</h4></div>
-                                <ul class="rg-cat-list" id="rg-cat-prod-list">
-                                    <li><i class="fa-solid fa-check pos"></i> Size chart available</li>
                                 </ul>
                             </div>
                         </div>
@@ -517,43 +441,6 @@
                 <div class="rg-uncalculated-container" id="rg-uncalculated-container" style="display: flex;">
                     <i class="fa-solid fa-shield-halved"></i>
                     <p><strong>RETURNGUARD — RETURN RISK ASSESSMENT</strong><br>Complete FitTwin size analysis first to view ReturnGuard risk assessment.</p>
-                </div>
-
-                <!-- Virtual Try-On Result Section -->
-                <div class="vton-result-container" id="vton-result-container" style="display: none;">
-                    <h3>VIRTUAL TRY-ON RESULT</h3>
-                    <div class="vton-comparison-grid" id="vton-comparison-grid">
-                        <!-- BEFORE COLUMN -->
-                        <div class="vton-comparison-column">
-                            <h4>BEFORE</h4>
-                            <span class="vton-sub-label">Original Photo</span>
-                            <div class="vton-result-box" id="vton-before-box">
-                                <div class="no-preview-placeholder" id="vton-before-placeholder">
-                                    <i class="fa-solid fa-user"></i>
-                                    <p>Your Photo</p>
-                                </div>
-                                <img id="vton-before-image" src="" alt="Original User Photo" style="display: none;">
-                            </div>
-                        </div>
-
-                        <!-- AFTER COLUMN -->
-                        <div class="vton-comparison-column">
-                            <h4>AFTER</h4>
-                            <span class="vton-sub-label">Virtual Try-On Result</span>
-                            <div class="vton-result-box" id="vton-result-box">
-                                <div class="no-preview-placeholder" id="vton-placeholder">
-                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
-                                    <p id="vton-placeholder-text">Creating your virtual try-on...</p>
-                                </div>
-                                <div class="spinner" id="vton-spinner" style="display: none;"></div>
-                                <img id="vton-result-image" src="" alt="Generated Virtual Try-On Result" style="display: none;">
-                                <div class="product-info-overlay" id="vton-info-overlay" style="display: none;">
-                                    <span class="product-tag" id="vton-model-tag">Model: IDM-VTON</span>
-                                    <span class="product-tag" id="vton-category-tag">Category: Upper Body</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </form>
 

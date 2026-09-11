@@ -746,7 +746,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 reason: ftData.explanation || ftData.reason || ""
             });
 
+            const selectedSizeVal = selectedSize || (ftData ? ftData.recommended_size : null);
             const bodyPayload = {
+                selected_size: selectedSizeVal,
                 fittwin_output: ftPayload,
                 product_info: {
                     product_name: extractedProduct ? extractedProduct.name : "Product",
@@ -906,24 +908,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const rgReasonsList = document.getElementById('rg-reasons-list');
         if (rgReasonsList) {
             rgReasonsList.innerHTML = '';
-            const posList = rgData.positive_signals || [];
-            const riskList = rgData.risk_signals || [];
             const reasonsList = rgData.reasons || [];
+            const isHighOrMed = (levelStr === 'HIGH' || levelStr === 'MEDIUM');
 
-            const allFactors = [];
-            reasonsList.forEach(r => allFactors.push({ text: r, type: 'info' }));
-            posList.forEach(p => allFactors.push({ text: p, type: 'positive' }));
-            riskList.forEach(rk => allFactors.push({ text: rk, type: 'risk' }));
-
-            if (allFactors.length === 0) {
+            if (reasonsList.length === 0) {
                 rgReasonsList.innerHTML = `<li><i class="fa-solid fa-circle-info" style="color: #a5b4fc;"></i> Sizing evidence evaluated cleanly across available metrics.</li>`;
             } else {
-                allFactors.forEach(f => {
-                    let iconClass = 'fa-circle-check pos';
-                    if (f.type === 'risk') iconClass = 'fa-triangle-exclamation risk';
-                    else if (f.type === 'info') iconClass = 'fa-circle-info';
-
-                    const itemHtml = `<li><i class="fa-solid ${iconClass}"></i> <span>${f.text}</span></li>`;
+                reasonsList.forEach(rText => {
+                    const iconClass = isHighOrMed ? 'fa-triangle-exclamation risk' : 'fa-circle-check pos';
+                    const itemHtml = `<li><i class="fa-solid ${iconClass}"></i> <span>${rText}</span></li>`;
                     rgReasonsList.insertAdjacentHTML('beforeend', itemHtml);
                 });
             }
@@ -946,11 +939,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderCategorizedDrawerEvidence(rgData, ftData, profileData) {
         const fitList = document.getElementById('rg-cat-fit-list');
-        const revList = document.getElementById('rg-cat-reviews-list');
-        const prefList = document.getElementById('rg-cat-pref-list');
-        const prodList = document.getElementById('rg-cat-prod-list');
 
-        // 1. FIT CATEGORY
+        // FIT EVIDENCE BREAKDOWN
         if (fitList) {
             fitList.innerHTML = '';
             const items = [];
@@ -977,67 +967,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (items.length === 0) {
-                fitList.innerHTML = `<li class="empty-notice">No evidence available</li>`;
+                fitList.innerHTML = `<li class="empty-notice">No fit evidence available</li>`;
             } else {
                 fitList.innerHTML = items.join('');
             }
-        }
-
-        // 2. REVIEWS CATEGORY
-        if (revList) {
-            revList.innerHTML = '';
-            const revItems = [];
-            const extSignals = rgData.extracted_signals || [];
-
-            if (extSignals.length > 0) {
-                extSignals.forEach(sig => {
-                    const keyNice = sig.signal_key.replace(/_/g, ' ');
-                    const isRisk = sig.signal_category === 'return' || sig.signal_key.includes('small') || sig.signal_key.includes('large') || sig.signal_key.includes('poor') || sig.signal_key.includes('shrink');
-                    const iconClass = isRisk ? 'fa-triangle-exclamation risk' : 'fa-check pos';
-                    revItems.push(`<li><i class="fa-solid ${iconClass}"></i> ${sig.evidence_count} review(s) mention "${keyNice}"</li>`);
-                });
-            }
-
-            if (revItems.length === 0) {
-                revList.innerHTML = `<li class="empty-notice">No evidence available</li>`;
-            } else {
-                revList.innerHTML = revItems.join('');
-            }
-        }
-
-        // 3. PREFERENCE CATEGORY
-        if (prefList) {
-            prefList.innerHTML = '';
-            const prefItems = [];
-            const userPrefStr = profileData ? profileData.preferred_fit : (ftData ? ftData.preferred_fit_applied : 'Regular');
-            const ftAppliedStr = ftData ? (ftData.preferred_fit_applied || 'Regular') : 'Regular';
-
-            if (userPrefStr === ftAppliedStr) {
-                prefItems.push(`<li><i class="fa-solid fa-check pos"></i> User preferred fit (${userPrefStr}) matches recommended fit</li>`);
-            } else {
-                prefItems.push(`<li><i class="fa-solid fa-triangle-exclamation risk"></i> User prefers ${userPrefStr} fit</li>`);
-                prefItems.push(`<li><i class="fa-solid fa-triangle-exclamation risk"></i> Recommended fit is ${ftAppliedStr}</li>`);
-            }
-
-            prefList.innerHTML = prefItems.join('');
-        }
-
-        // 4. PRODUCT INFORMATION CATEGORY
-        if (prodList) {
-            prodList.innerHTML = '';
-            const prodItems = [];
-            const chartAvail = ftData ? ftData.is_chart_available : false;
-
-            if (chartAvail) {
-                prodItems.push(`<li><i class="fa-solid fa-check pos"></i> Size chart available</li>`);
-            } else {
-                prodItems.push(`<li><i class="fa-solid fa-triangle-exclamation risk"></i> Size chart metadata incomplete</li>`);
-            }
-
-            prodItems.push(`<li><i class="fa-solid fa-check pos"></i> Multiple sizes available</li>`);
-            prodItems.push(`<li><i class="fa-solid fa-check pos"></i> Material specified as 100% Cotton</li>`);
-
-            prodList.innerHTML = prodItems.join('');
         }
     }
 
@@ -1064,8 +997,16 @@ document.addEventListener('DOMContentLoaded', () => {
     function invalidateReturnGuardState() {
         const container = document.getElementById('returnguard-result-container');
         const uncalcNotice = document.getElementById('rg-uncalculated-container');
-        if (container) container.style.display = 'none';
-        if (uncalcNotice) uncalcNotice.style.display = 'flex';
+        const fitContainer = document.getElementById('fittwin-result-container');
+        
+        if (window.lastFitTwinResult) {
+            if (fitContainer) fitContainer.style.display = 'block';
+            const profileData = validateFitTwinProfile();
+            evaluateAndRenderReturnGuard(window.lastFitTwinResult, profileData);
+        } else {
+            if (container) container.style.display = 'none';
+            if (uncalcNotice) uncalcNotice.style.display = 'flex';
+        }
     }
 
     if (fitCheckBtn) {
@@ -1439,15 +1380,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // DOM Elements for VTON Result
+    // DOM Elements for VTON Result
     const vtonResultContainer = document.getElementById('vton-result-container');
     const vtonResultBox = document.getElementById('vton-result-box');
     const vtonPlaceholder = document.getElementById('vton-placeholder');
     const vtonPlaceholderText = document.getElementById('vton-placeholder-text');
     const vtonSpinner = document.getElementById('vton-spinner');
     const vtonResultImage = document.getElementById('vton-result-image');
-    const vtonInfoOverlay = document.getElementById('vton-info-overlay');
-    const vtonModelTag = document.getElementById('vton-model-tag');
-    const vtonCategoryTag = document.getElementById('vton-category-tag');
+    
+    const vtonAfterPlaceholder = document.getElementById('vton-after-placeholder');
+    const vtonAfterPlaceholderText = document.getElementById('vton-after-placeholder-text');
+    const vtonAfterSpinner = document.getElementById('vton-after-spinner');
+    const vtonAfterImage = document.getElementById('vton-after-image');
 
     // 7. Try It On Form Submission (Phase 5 Virtual Try-On Generation)
     form.addEventListener('submit', async (e) => {
@@ -1489,23 +1433,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!isValid) return;
 
-        // DOM Elements for BEFORE / AFTER Result Display
-        const vtonBeforePlaceholder = document.getElementById('vton-before-placeholder');
-        const vtonBeforeImage = document.getElementById('vton-before-image');
-
-        // Show VTON Result Container & Loading State
-        if (vtonResultContainer) vtonResultContainer.style.display = 'block';
+        // Show VTON Result Loading State in Column 3
+        if (previewsSection) previewsSection.style.display = 'grid';
         if (vtonPlaceholder) vtonPlaceholder.style.display = 'flex';
-        if (vtonPlaceholderText) vtonPlaceholderText.textContent = 'Creating your virtual try-on...';
+        if (vtonPlaceholderText) vtonPlaceholderText.textContent = 'Generating virtual try-on...';
         if (vtonSpinner) vtonSpinner.style.display = 'block';
         if (vtonResultImage) vtonResultImage.style.display = 'none';
-        if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';
 
-        // Set BEFORE preview image (Original uploaded photo)
-        if (vtonBeforePlaceholder) vtonBeforePlaceholder.style.display = 'none';
-        if (vtonBeforeImage) {
-            vtonBeforeImage.src = URL.createObjectURL(selectedFile);
-            vtonBeforeImage.style.display = 'block';
+        // Trigger FitTwin Recommendation & ReturnGuard calculation to ensure results stay visible
+        const profileData = validateFitTwinProfile();
+        if (profileData) {
+            await handleCheckFit();
+        } else if (window.lastFitTwinResult) {
+            renderFitTwinResults(window.lastFitTwinResult);
         }
 
         setLoading(true);
@@ -1522,7 +1462,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 formData.append('selected_size', selectedSizeVal);
             }
 
-            const profileData = validateFitTwinProfile();
             if (profileData) {
                 if (profileData.height) formData.append('fit_height', profileData.height);
                 if (profileData.weight) formData.append('fit_weight', profileData.weight);
@@ -1539,23 +1478,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (profileData.sleeve_length) formData.append('fit_sleeve', profileData.sleeve_length);
                 formData.append('fit_unit', profileData.unit);
                 formData.append('fit_preference', profileData.preferred_fit);
-
-                // Execute Independent FitTwin Recommendation (non-blocking)
-                fetch(`${BASE_API_URL}/api/recommend-size`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        product_url: urlValue,
-                        user_profile: profileData,
-                        category: selectedCategory
-                    })
-                }).then(r => r.json()).then(ftData => {
-                    if (ftData && ftData.success) {
-                        renderFitTwinResults(ftData);
-                    }
-                }).catch(ftErr => {
-                    console.warn("Independent FitTwin calculation warning:", ftErr);
-                });
             }
 
             const response = await fetch(`${BASE_API_URL}/try-on`, {
@@ -1578,6 +1500,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // Render returned fittwin_result if present
             if (result && result.fittwin_result) {
                 renderFitTwinResults(result.fittwin_result);
+            } else if (window.lastFitTwinResult) {
+                renderFitTwinResults(window.lastFitTwinResult);
             }
 
             if (response.ok && result.success) {
@@ -1588,35 +1512,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (vtonResultImage) {
                     vtonResultImage.src = generatedUrl;
                     vtonResultImage.style.display = 'block';
-                }
-
-                if (result.original_image && vtonBeforeImage) {
-                    vtonBeforeImage.src = result.original_image;
+                    vtonResultImage.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
 
                 // Update intermediate previews if returned
-                if (result.product_name && productTitleText) {
-                    productTitleText.textContent = result.product_name;
-                }
                 if (result.product_image && productImagePreview) {
                     productImagePreview.src = result.product_image;
                     productImagePreview.style.display = 'block';
                     if (productPlaceholder) productPlaceholder.style.display = 'none';
-                    if (productInfoOverlay) productInfoOverlay.style.display = 'flex';
                 }
                 if (result.processed_garment_image && processedImagePreview) {
                     processedImagePreview.src = result.processed_garment_image;
                     processedImagePreview.style.display = 'block';
                     if (processedPlaceholder) processedPlaceholder.style.display = 'none';
-                    if (processedInfoOverlay) processedInfoOverlay.style.display = 'flex';
                 }
                 if (result.processed_person_image && processedPersonPreview) {
                     processedPersonPreview.src = result.processed_person_image;
                 }
-                
-                if (vtonModelTag) vtonModelTag.textContent = `Model: ${result.model || 'IDM-VTON'}`;
-                if (vtonCategoryTag) vtonCategoryTag.textContent = `Category: ${formatGarmentCategory(result.garment_category)}`;
-                if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'flex';
 
                 showStatus('success', 'Virtual Try-On Complete', `Successfully generated virtual try-on for "${result.product_name || 'Product'}".`);
             } else {
@@ -1629,7 +1541,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 if (vtonPlaceholderText) vtonPlaceholderText.textContent = errorMsg;
                 if (vtonResultImage) vtonResultImage.style.display = 'none';
-                if (vtonInfoOverlay) vtonInfoOverlay.style.display = 'none';
 
                 showStatus('error', 'Virtual Try-On Failed', errorMsg);
             }

@@ -64,8 +64,9 @@ class UserReturnPreferences(BaseModel):
 
 class ReturnGuardInput(BaseModel):
     """
-    Four categories of information consumed by ReturnGuard.
+    Inputs consumed by ReturnGuard including actual customer size selection.
     """
+    selected_size: Optional[str] = Field(None, description="Size customer actually selected")
     fittwin_output: Optional[Union[FitRecommendationResponse, Dict[str, Any]]] = None
     product_info: Optional[ProductInfo] = None
     reviews_data: Optional[List[Dict[str, Any]]] = []
@@ -88,11 +89,17 @@ class ReturnGuardOutput(BaseModel):
     """
     success: bool = True
     risk_level: Literal["LOW", "MEDIUM", "HIGH"]
-    risk_score: float = Field(..., ge=0.0, le=1.0, description="Deterministic risk score between 0.0 (lowest risk) and 1.0 (highest risk)")
+    risk_score: float = Field(..., ge=0.0, le=1.0, description="Deterministic normalized risk score between 0.0 (lowest risk) and 1.0 (highest risk)")
+    risk_points: int = Field(0, description="Accumulated transparent risk points")
+    selected_size: Optional[str] = None
+    recommended_size: Optional[str] = None
+    fit_score: Optional[float] = None
     confidence: float = Field(..., ge=0.0, le=1.0, description="Assessment reliability confidence between 0.0 and 1.0")
-    recommended_action: str
+    recommended_action: str = ""
+    recommendation: Optional[str] = None
     reasons: List[str] = []
     positive_signals: List[str] = []
     risk_signals: List[str] = []
     extracted_signals: List[ExtractedReviewSignal] = []
-    data_coverage: ReturnGuardDataCoverage
+    data_coverage: Optional[ReturnGuardDataCoverage] = None
+

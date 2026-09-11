@@ -292,3 +292,11 @@ class FitRecommendationResponse(BaseModel):
     reason: str
     data_quality_warnings: List[str] = []
     is_chart_available: bool = False
+
+    # ReturnGuard Interoperability Contract Fields
+    candidate_sizes: List[Dict[str, Any]] = []
+    measurement_analysis: Dict[str, Dict[str, Any]] = {}
+    measurement_conflicts: List[str] = []
+    category: Optional[str] = None
+    fit_preference: Optional[str] = None
+

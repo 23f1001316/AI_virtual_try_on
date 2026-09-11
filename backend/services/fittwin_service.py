@@ -646,6 +646,35 @@ class FitTwinCalculatorService:
 
         fit_status = "OPTIMAL_FIT" if confidence_score >= 0.80 else "ACCEPTABLE_FIT"
 
+        # Build ReturnGuard interoperability structures
+        candidate_sizes_list = [
+            {
+                "size": cand["size_label"],
+                "fit_score": cand["score"],
+                "fit_category": "Optimal" if cand["score"] >= 0.80 else ("Acceptable" if cand["score"] >= 0.50 else "Suboptimal"),
+                "is_recommended": (cand["size_label"] == best_size)
+            }
+            for cand in candidate_evaluations
+        ]
+
+        meas_analysis_dict = {}
+        meas_conflicts_list = []
+
+        for attr_key, dim_res in best_dim_results.items():
+            if dim_res and isinstance(dim_res, DimensionFitResult):
+                status_str = "good" if dim_res.classification == "Likely Fit" else ("warning" if dim_res.classification == "Likely Loose" else ("conflict" if dim_res.classification == "Too Small" else "absent"))
+                meas_analysis_dict[attr_key] = {
+                    "user_value": dim_res.user_val_cm,
+                    "garment_value": ((dim_res.target_min_cm + dim_res.target_max_cm) / 2.0) if (dim_res.target_min_cm is not None and dim_res.target_max_cm is not None) else None,
+                    "difference": dim_res.delta_cm,
+                    "status": status_str
+                }
+                if dim_res.classification == "Too Small":
+                    meas_conflicts_list.append(f"{format_attr_name(attr_key)} is too small for your profile.")
+
+        if conflict_warning and conflict_warning not in meas_conflicts_list:
+            meas_conflicts_list.append(conflict_warning)
+
         return FitRecommendationResponse(
             success=True,
             recommended_size=best_size,
@@ -666,8 +695,14 @@ class FitTwinCalculatorService:
             conflict_warning=conflict_warning,
             reason=reason_msg,
             data_quality_warnings=data_warnings,
-            is_chart_available=True
+            is_chart_available=True,
+            candidate_sizes=candidate_sizes_list,
+            measurement_analysis=meas_analysis_dict,
+            measurement_conflicts=meas_conflicts_list,
+            category=req_cat,
+            fit_preference=pref_fit
         )
+
 
     def get_category_group(self, category: Optional[str]) -> str:
         return self._get_category_group(category)

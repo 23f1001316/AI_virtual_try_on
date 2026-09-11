@@ -1,0 +1,66 @@
+===========================================================================
+FITTWIN LIGHTGBM - SOTA BENCHMARK EVALUATION REPORT
+===========================================================================
+Execution Time:          2026-09-10 19:12:37
+Total Usable Records:    82,756
+Held-Out Test Records:   16,530
+Accuracy:                62.93%
+Balanced Accuracy:       51.93%
+Macro F1-Score:          50.96%
+Weighted F1-Score:       63.54%
+Multi-Class Log Loss:    0.7565
+
+---------------------------------------------------------------------------
+CLASS-WISE PERFORMANCE ON UNTOUCHED HELD-OUT TEST SET
+---------------------------------------------------------------------------
+Class: Too Small            | Precision:  33.6% | Recall:  49.1% | F1:  39.9% | Support: 2,596
+Class: Optimal Fit (Kept)   | Precision:  77.0% | Recall:  73.0% | F1:  74.9% | Support: 11,288
+Class: Too Large            | Precision:  43.6% | Recall:  33.7% | F1:  38.1% | Support: 2,646
+
+---------------------------------------------------------------------------
+CONFUSION MATRIX
+---------------------------------------------------------------------------
+                     Predicted Small  Optimal  Large
+Actual Too Small                1274     1187    135
+Actual Optimal Fit              2034     8236   1018
+Actual Too Large                 486     1267    893
+
+---------------------------------------------------------------------------
+FEATURE IMPORTANCE RANKINGS (GAIN & SPLITS)
+---------------------------------------------------------------------------
+Feature                      | Gain Importance    | Split Importance
+---------------------------------------------------------------------------
+item_too_small_ratio         |          348657.66 |             4070
+item_too_large_ratio         |          301680.81 |             4092
+length_code                  |          133434.20 |              494
+item_fit_entropy             |           74080.81 |             1171
+quality                      |           66950.97 |              583
+item_sample_count            |           64795.14 |             1247
+size                         |           22767.72 |              428
+item_avg_size                |           18881.66 |              463
+user_too_large_ratio         |           16799.94 |              592
+category_code                |           15074.49 |              251
+size_vs_item_avg             |           13367.00 |              495
+user_too_small_ratio         |            7554.69 |              368
+size_vs_cat_median           |            4849.27 |              107
+bra_size                     |            4587.15 |              176
+size_to_hips_diff            |            2350.50 |              159
+tall_short_conflict          |            1562.50 |               43
+cup_volume_proxy             |            1454.13 |              118
+hips_to_height               |            1311.23 |              113
+hips_cm                      |            1307.08 |               85
+height_to_shoe_ratio         |             446.35 |               54
+waist_to_hips                |             408.58 |               29
+height_cm                    |             361.46 |               41
+bust_to_hips                 |             298.37 |               29
+user_review_count            |             274.50 |               31
+bust_cm                      |             224.72 |               25
+waist_cm                     |             207.32 |               20
+bra_band_to_cup_ratio        |             204.51 |               28
+shoe_size                    |             200.76 |               23
+petite_long_conflict         |             119.43 |                2
+cup_code                     |              96.98 |                9
+waist_is_missing             |              92.63 |                4
+bust_is_missing              |               0.00 |                0
+hips_is_missing              |               0.00 |                0
+===========================================================================
